@@ -18,6 +18,7 @@ extends Node2D
 
 
 func _ready() -> void:
+	_configure_initial_window()
 	_apply_hud_theme()
 
 	tile_cursor.world_map = world_map
@@ -38,41 +39,62 @@ func _ready() -> void:
 	_refresh_tile_info(Vector2i(-1, -1), false)
 
 
+func _configure_initial_window() -> void:
+	if DisplayServer.get_name() == "headless":
+		return
+	var screen_index: int = DisplayServer.window_get_current_screen()
+	var usable: Rect2i = DisplayServer.screen_get_usable_rect(screen_index)
+	if usable.size.x <= 0 or usable.size.y <= 0:
+		return
+	var target_size := Vector2i(int(float(usable.size.x) * 0.88), int(float(usable.size.y) * 0.88))
+	var target_pos: Vector2i = usable.position + (usable.size - target_size) / 2
+	DisplayServer.window_set_size(target_size)
+	DisplayServer.window_set_position(target_pos)
+
+
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey:
 		var key_ev: InputEventKey = event
-		if key_ev.pressed and not key_ev.echo and key_ev.keycode == KEY_R:
-			_regenerate_random_map()
+		if key_ev.pressed and not key_ev.echo:
+			if key_ev.keycode == KEY_R:
+				_regenerate_random_map()
+			elif key_ev.keycode == KEY_F:
+				_toggle_fullscreen()
+
+
+func _toggle_fullscreen() -> void:
+	if DisplayServer.get_name() == "headless":
+		return
+	var mode: DisplayServer.WindowMode = DisplayServer.window_get_mode()
+	if mode == DisplayServer.WINDOW_MODE_FULLSCREEN:
+		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED)
+	else:
+		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN)
 
 
 func _apply_hud_theme() -> void:
 	var panel_style := StyleBoxFlat.new()
-	panel_style.bg_color = Color(0.12, 0.10, 0.11, 0.84)
-	panel_style.border_color = Color(0.54, 0.43, 0.25, 0.90)
-	panel_style.border_width_left = 1
-	panel_style.border_width_top = 1
-	panel_style.border_width_right = 1
-	panel_style.border_width_bottom = 1
-	panel_style.corner_radius_top_left = 2
-	panel_style.corner_radius_top_right = 2
-	panel_style.corner_radius_bottom_right = 2
-	panel_style.corner_radius_bottom_left = 2
+	panel_style.bg_color = Color(0.13, 0.11, 0.13, 0.88)
+	panel_style.border_color = Color(0.68, 0.54, 0.30, 0.92)
+	panel_style.set_border_width_all(1)
+	panel_style.set_corner_radius_all(4)
 
 	top_panel.add_theme_stylebox_override("panel", panel_style)
 	bottom_left_panel.add_theme_stylebox_override("panel", panel_style)
 	bottom_right_panel.add_theme_stylebox_override("panel", panel_style)
 
 	var btn_normal := StyleBoxFlat.new()
-	btn_normal.bg_color = Color(0.24, 0.18, 0.14, 0.95)
-	btn_normal.border_color = Color(0.84, 0.69, 0.36, 0.85)
+	btn_normal.bg_color = Color(0.28, 0.21, 0.15, 0.96)
+	btn_normal.border_color = Color(0.92, 0.76, 0.38, 0.92)
 	btn_normal.set_border_width_all(1)
-	btn_normal.content_margin_left = 6
-	btn_normal.content_margin_right = 6
-	btn_normal.content_margin_top = 2
-	btn_normal.content_margin_bottom = 2
+	btn_normal.set_corner_radius_all(3)
+	btn_normal.content_margin_left = 10
+	btn_normal.content_margin_right = 10
+	btn_normal.content_margin_top = 4
+	btn_normal.content_margin_bottom = 4
 
 	var btn_hover := btn_normal.duplicate() as StyleBoxFlat
-	btn_hover.bg_color = Color(0.34, 0.25, 0.18, 0.98)
+	btn_hover.bg_color = Color(0.38, 0.29, 0.20, 0.98)
 
 	new_map_button.add_theme_stylebox_override("normal", btn_normal)
 	new_map_button.add_theme_stylebox_override("hover", btn_hover)

@@ -7,57 +7,59 @@ TILE = 16
 COLS = 4
 ROWS = 3
 
-# Cohesive warm medieval pixel-art palette
+# Vibrant hue-shifted medieval pixel-art palette
+# Sunlit highlights shift toward warm yellow; shadows shift toward cool teal/indigo-brown.
 C = {
     ".": (0, 0, 0, 0),          # transparent
-    "k": (28, 24, 29, 255),     # dark outline / deep slate
-    # Grass & meadow greens
-    "g0": (74, 118, 60, 255),   # deep meadow shadow
-    "g1": (92, 140, 70, 255),   # base grass
-    "g2": (108, 156, 79, 255),  # sunlit grass
-    "g3": (128, 174, 92, 255),  # blade highlight
+    "k": (34, 28, 42, 255),     # deep plum-slate outline (softer than charcoal black)
+    # Grass & spring meadow greens
+    "g0": (76, 138, 68, 255),   # cool meadow shadow
+    "g1": (106, 174, 78, 255),  # vibrant spring grass
+    "g2": (134, 198, 86, 255),  # sunlit grass
+    "g3": (168, 220, 102, 255), # golden-green blade highlight
     # Fertile central clearing greens
-    "f0": (90, 134, 64, 255),
-    "f1": (106, 152, 74, 255),
-    "f2": (122, 168, 86, 255),
+    "f0": (96, 158, 72, 255),
+    "f1": (124, 188, 84, 255),
+    "f2": (152, 212, 96, 255),
     # Flowers & pebbles
-    "fl": (214, 176, 92, 255),  # parchment gold blossom
-    "cr": (236, 226, 196, 255), # cream blossom
-    "pe": (146, 142, 134, 255), # tiny pebble
-    # Water
-    "w0": (49, 82, 110, 255),   # deep slate-blue
-    "w1": (62, 102, 132, 255),  # mid water
-    "w2": (86, 132, 160, 255),  # soft ripple
-    "w3": (132, 172, 192, 255), # bright water glint
-    # Riverbank / Shore
-    "e0": (130, 99, 64, 255),   # wet earth shade
-    "e1": (156, 121, 78, 255),  # sandy loam
-    "e2": (184, 148, 99, 255),  # warm sand highlight
-    "e3": (204, 172, 120, 255), # light sand grain
-    # Trees (foliage & bark)
-    "p0": (35, 62, 42, 255),    # pine deep shade
-    "p1": (49, 88, 52, 255),    # pine mid
-    "p2": (67, 112, 62, 255),   # pine highlight
-    "p3": (92, 140, 74, 255),   # pine sunlit tip
-    "o0": (46, 76, 38, 255),    # oak deep shade
-    "o1": (66, 106, 48, 255),   # oak mid
-    "o2": (92, 138, 60, 255),   # oak highlight
-    "o3": (124, 168, 78, 255),  # oak sunlit tip
-    "t0": (84, 52, 31, 255),    # dark bark
-    "t1": (122, 78, 45, 255),   # warm timber
-    "t2": (154, 102, 60, 255),  # bark highlight
-    # Stone deposit
-    "s0": (66, 63, 64, 255),    # deep crevice stone
-    "s1": (96, 92, 90, 255),    # shaded stone
-    "s2": (138, 134, 128, 255), # mid stone
-    "s3": (176, 171, 162, 255), # sunlit stone
-    "s4": (206, 201, 190, 255), # sharp edge highlight
-    # Berries
-    "r0": (126, 36, 36, 255),   # berry shade
-    "r1": (168, 48, 44, 255),   # crimson berry
-    "r2": (212, 78, 66, 255),   # berry highlight
-    # Ground shadow (soft translucent dark)
-    "sh": (24, 22, 24, 95),
+    "fl": (248, 206, 76, 255),  # goldenrod blossom
+    "cr": (255, 248, 224, 255), # warm ivory blossom
+    "bl": (110, 182, 242, 255), # sky-blue wildflower
+    "pe": (176, 174, 168, 255), # bright river pebble
+    # Water (lively cerulean-azure)
+    "w0": (42, 110, 168, 255),  # deep cerulean
+    "w1": (58, 142, 198, 255),  # clear azure water
+    "w2": (98, 186, 228, 255),  # sunlit ripple
+    "w3": (186, 238, 252, 255), # sparkling crest glint
+    # Riverbank / golden sand
+    "e0": (168, 126, 76, 255),  # damp warm sand
+    "e1": (204, 162, 102, 255), # golden loam
+    "e2": (228, 194, 130, 255), # sunlit sand
+    "e3": (244, 218, 158, 255), # warm sand highlight
+    # Trees (teal-shifted shadows, golden sunlit tips)
+    "p0": (32, 76, 62, 255),    # pine deep teal shadow
+    "p1": (48, 112, 74, 255),   # pine rich mid
+    "p2": (74, 148, 82, 255),   # pine warm highlight
+    "p3": (122, 188, 96, 255),  # pine sunlit tip
+    "o0": (46, 94, 52, 255),    # oak deep cool shadow
+    "o1": (74, 138, 60, 255),   # oak vibrant mid
+    "o2": (116, 178, 72, 255),  # oak warm highlight
+    "o3": (164, 214, 92, 255),  # oak sunlit tip
+    "t0": (108, 60, 32, 255),   # rich chestnut shadow
+    "t1": (152, 90, 46, 255),   # warm timber bark
+    "t2": (194, 128, 68, 255),  # sunlit bark highlight
+    # Stone deposit (cool blue-slate shadows, warm stone highlights)
+    "s0": (74, 82, 98, 255),    # cool crevice slate
+    "s1": (112, 122, 138, 255), # shaded stone
+    "s2": (164, 170, 178, 255), # mid limestone
+    "s3": (208, 210, 206, 255), # sunlit stone
+    "s4": (238, 236, 226, 255), # crisp warm edge highlight
+    # Berries (vivid ruby-scarlet)
+    "r0": (158, 30, 44, 255),   # deep ruby shade
+    "r1": (220, 52, 58, 255),   # vivid crimson berry
+    "r2": (255, 120, 96, 255),  # glossy berry highlight
+    # Ground shadow (cool translucent indigo)
+    "sh": (28, 32, 48, 85),
 }
 
 
@@ -121,16 +123,16 @@ def build_grass_tufts() -> Image.Image:
 
 
 def build_grass_flowers() -> Image.Image:
-    leg = {"a": "g0", "b": "g1", "c": "g2", "d": "g3", "f": "fl", "w": "cr"}
+    leg = {"a": "g0", "b": "g1", "c": "g2", "d": "g3", "f": "fl", "w": "cr", "u": "bl"}
     return from_map([
         "bbabbbcbbaabbbcb",
         "bcbbbbbcbbbbbbbb",
         "bbbwabbbbcbabbbb",
         "abbcbbbbbbffbbab",
         "bbbbbbabbbbcbbbb",
-        "bbcbbffbbwbbbbbb",
+        "bbcbbffbbwbbbubb",
         "bbbbbbbabbbbbbcb",
-        "bbabbbbbbbcbbbbb",
+        "bbabbbubbbcbbbbb",
         "bbbbcbabbbffabbb",
         "cbbbbbcbdbbbbbcb",
         "bbbbaabbbwbbcbab",

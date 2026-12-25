@@ -1,21 +1,24 @@
 class_name WorldCamera
 extends Camera2D
 
-## Pixel-friendly 2D camera supporting WASD/ZQSD, arrows, drag pan, trackpad, and discrete zoom.
+## Pixel-friendly 2D camera supporting WASD/ZQSD, arrows, exact 1:1 drag pan, trackpad, and integer zoom.
 
 signal zoom_changed(zoom_level: float)
 
-const ZOOM_LEVELS: Array[float] = [0.5, 1.0, 1.5, 2.0, 3.0]
-const BASE_PAN_SPEED: float = 220.0
+const ZOOM_LEVELS: Array[float] = [1.0, 2.0, 3.0, 4.0, 5.0, 6.0]
+const BASE_PAN_SPEED: float = 420.0
+const TRACKPAD_PAN_SENSITIVITY: float = 4.0
 const MAGNIFY_STEP_THRESHOLD: float = 0.14
 
-var _zoom_index: int = 1
+var _zoom_index: int = 2
 var _dragging: bool = false
 var _magnify_accum: float = 0.0
 var _world_bounds: Rect2 = Rect2(0.0, 0.0, 1024.0, 1024.0)
+var _exact_position: Vector2 = Vector2.ZERO
 
 
 func _ready() -> void:
+	_exact_position = global_position
 	_apply_zoom(false)
 
 
@@ -25,7 +28,7 @@ func configure_bounds(world_pixel_size: Vector2) -> void:
 
 
 func center_on(world_pos: Vector2) -> void:
-	global_position = world_pos
+	_exact_position = world_pos
 	_clamp_and_snap()
 
 
@@ -47,7 +50,7 @@ func _process(delta: float) -> void:
 
 	if dir != Vector2.ZERO:
 		dir = dir.normalized()
-		global_position += dir * (BASE_PAN_SPEED / zoom.x) * delta
+		_exact_position += dir * (BASE_PAN_SPEED / zoom.x) * delta
 		_clamp_and_snap()
 
 
@@ -69,12 +72,14 @@ func _unhandled_input(event: InputEvent) -> void:
 
 	elif event is InputEventMouseMotion and _dragging:
 		var mm: InputEventMouseMotion = event
-		global_position -= mm.relative / zoom
+		# Transform screen-space delta via canvas inverse for exact 1:1 dragging on HiDPI/Retina displays
+		var world_delta: Vector2 = get_canvas_transform().affine_inverse().basis_xform(mm.relative)
+		_exact_position -= world_delta
 		_clamp_and_snap()
 
 	elif event is InputEventPanGesture:
 		var pg: InputEventPanGesture = event
-		global_position += pg.delta * (18.0 / zoom.x)
+		_exact_position += pg.delta * (TRACKPAD_PAN_SENSITIVITY / zoom.x)
 		_clamp_and_snap()
 
 	elif event is InputEventMagnifyGesture:
@@ -106,7 +111,7 @@ func _step_zoom(delta_index: int, keep_cursor_anchor: bool) -> void:
 	_apply_zoom(true)
 	if keep_cursor_anchor:
 		var cursor_world_after: Vector2 = get_global_mouse_position()
-		global_position += cursor_world_before - cursor_world_after
+		_exact_position += cursor_world_before - cursor_world_after
 	_clamp_and_snap()
 
 
@@ -121,7 +126,7 @@ func _clamp_and_snap() -> void:
 	var margin := Vector2(64.0, 64.0)
 	var min_p: Vector2 = _world_bounds.position - margin
 	var max_p: Vector2 = _world_bounds.end + margin
-	global_position.x = clampf(global_position.x, min_p.x, max_p.x)
-	global_position.y = clampf(global_position.y, min_p.y, max_p.y)
-	# Keep camera coordinates snapped to clean pixels to minimize shimmer
-	global_position = global_position.round()
+	_exact_position.x = clampf(_exact_position.x, min_p.x, max_p.x)
+	_exact_position.y = clampf(_exact_position.y, min_p.y, max_p.y)
+	# Snap rendered camera position to whole world pixels while preserving fractional drag accumulator
+	global_position = _exact_position.round()

@@ -67,8 +67,8 @@ func _draw() -> void:
 		var p: Vector2 = corner[0]
 		var dx: Vector2 = corner[1]
 		var dy: Vector2 = corner[2]
-		draw_line(p, p + dx, COLOR_OUTLINE, 2.5)
-		draw_line(p, p + dy, COLOR_OUTLINE, 2.5)
+		draw_line(p, p + dx, COLOR_OUTLINE, 2.0)
+		draw_line(p, p + dy, COLOR_OUTLINE, 2.0)
 	for corner: Array in corners:
 		var p: Vector2 = corner[0]
 		var dx: Vector2 = corner[1]

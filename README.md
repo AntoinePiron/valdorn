@@ -26,10 +26,11 @@ A peaceful 2D medieval city-builder in **16×16 pixel art** (*Banished*-inspired
 
 ## Controls (M1)
 
-- **Pan**: `WASD` / `ZQSD` / Arrow keys / Middle- or Right-click drag / Trackpad pan
-- **Zoom**: Mouse wheel / Pinch gesture / `+` and `-` (discrete levels: `0.5×`, `1.0×`, `1.5×`, `2.0×`, `3.0×`)
+- **Pan**: `WASD` / `ZQSD` / Arrow keys / Middle- or Right-click drag (exact 1:1) / Trackpad pan
+- **Zoom**: Mouse wheel / Pinch gesture / `+` and `-` (integer levels: `1.0×`–`6.0×`, default `3.0×`)
 - **Inspect tile**: Hover any tile to see coordinates, terrain type, buildability, and resource yield
 - **New map**: `R` key or the `New Map` button in the top bar
+- **Fullscreen**: `F` key
 
 ## Regenerating Assets
 

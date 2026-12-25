@@ -18,11 +18,18 @@ A peaceful 2D medieval city-builder in **16×16 pixel art** (*Banished*-inspired
 # Run the game directly
 /Applications/Godot.app/Contents/MacOS/Godot --path .
 
-# Headless verification (import + world check + smoke test)
-/Applications/Godot.app/Contents/MacOS/Godot --headless --path . --import
-/Applications/Godot.app/Contents/MacOS/Godot --headless --path . --script res://tools/verify_world.gd
-/Applications/Godot.app/Contents/MacOS/Godot --headless --path . --quit-after 5
+# Run full headless verification (import + unit tests + smoke boot)
+./tools/run_tests.sh
+
+# Or run unit tests directly
+/Applications/Godot.app/Contents/MacOS/Godot --headless --path . --script res://tests/run_tests.gd
 ```
+
+## Testing & Branch Workflow
+
+- Unit tests live in `tests/unit/test_*.gd`, extend `ValdornTestSuite` (`tests/test_suite.gd`), and run headlessly via `tests/run_tests.gd`.
+- All changes are developed on feature branches and opened as Pull Requests against `main` — never pushed directly to `main`.
+- Always run `./tools/run_tests.sh` before opening or merging a PR.
 
 ## Controls (M1)
 

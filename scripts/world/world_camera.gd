@@ -36,6 +36,14 @@ func get_zoom_level() -> float:
 	return ZOOM_LEVELS[_zoom_index]
 
 
+func zoom_in() -> void:
+	_step_zoom(1, false)
+
+
+func zoom_out() -> void:
+	_step_zoom(-1, false)
+
+
 func _process(delta: float) -> void:
 	var dir := Vector2.ZERO
 	# Physical key checks keep WASD working identically on AZERTY (ZQSD) layouts
@@ -106,10 +114,12 @@ func _step_zoom(delta_index: int, keep_cursor_anchor: bool) -> void:
 	if next_index == _zoom_index:
 		return
 
-	var cursor_world_before: Vector2 = get_global_mouse_position()
+	var cursor_world_before: Vector2 = Vector2.ZERO
+	if keep_cursor_anchor and is_inside_tree():
+		cursor_world_before = get_global_mouse_position()
 	_zoom_index = next_index
 	_apply_zoom(true)
-	if keep_cursor_anchor:
+	if keep_cursor_anchor and is_inside_tree():
 		var cursor_world_after: Vector2 = get_global_mouse_position()
 		_exact_position += cursor_world_before - cursor_world_after
 	_clamp_and_snap()

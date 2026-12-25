@@ -21,10 +21,10 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v7.0.1
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Setup Godot 4.8
-        uses: appsinacup/setup-godot-action@v1.0.2
+        uses: appsinacup/setup-godot-action@0daf3376b6ac1131744a28769084ae05ff8a0948 # v1.0.2
         with:
           version: '4.8-stable'
           bin-path: '/home/runner/.cache/godot-bin'

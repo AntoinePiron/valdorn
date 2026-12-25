@@ -25,6 +25,8 @@ var idle_timer: float = 0.0
 var retry_timer: float = 0.0
 var carry_type: int = -1
 var carry_amount: int = 0
+var hunger: float = 100.0
+var warmth: float = 100.0
 var facing_left: bool = false
 var anim_time: float = 0.0
 
@@ -44,6 +46,26 @@ func clear_task() -> void:
 	work_timer = 0.0
 	retry_timer = 0.0
 	state = State.IDLE
+
+
+func get_work_efficiency() -> float:
+	if hunger <= 15.0 or warmth <= 15.0:
+		return 0.5
+	if hunger <= 40.0 or warmth <= 40.0:
+		return 0.75
+	return 1.0
+
+
+func get_need_warning() -> String:
+	if hunger <= 15.0:
+		return "Starving"
+	if warmth <= 15.0:
+		return "Freezing"
+	if hunger <= 40.0:
+		return "Hungry"
+	if warmth <= 40.0:
+		return "Cold"
+	return ""
 
 
 func get_action_label() -> String:
@@ -71,10 +93,16 @@ func get_action_label() -> String:
 					return "Building"
 				ValdornConstants.JobType.WOODCUTTER:
 					return "Chopping"
+				ValdornConstants.JobType.WOODSPLITTER:
+					return "Splitting"
 				ValdornConstants.JobType.MINER:
 					return "Mining"
 				ValdornConstants.JobType.GATHERER:
 					return "Foraging"
+				ValdornConstants.JobType.FARMER:
+					return "Farming"
+				ValdornConstants.JobType.BAKER:
+					return "Baking"
 				_:
 					return "Working"
 	return "Idle"

@@ -18,11 +18,26 @@ const WANDER_IDLE_DELAY: float = 1.8
 const TASK_RETRY_COOLDOWN: float = 0.75
 const MAX_TASK_CANDIDATES: int = 12
 
+const CRAFT_DURATION: float = 2.5
+const FARM_PLANT_DURATION: float = 2.0
+const FARM_HARVEST_DURATION: float = 1.8
+const FARM_TEND_DURATION: float = 2.0
+const FARM_TEND_GROWTH: float = 0.12
+const FARM_HARVEST_YIELD: int = 20
+
+const WOODSHED_WOOD_IN: int = 2
+const WOODSHED_FIREWOOD_OUT: int = 4
+const BAKERY_WHEAT_IN: int = 2
+const BAKERY_BREAD_OUT: int = 4
+
 const ASSIGNABLE_JOBS: Array[ValdornConstants.JobType] = [
 	ValdornConstants.JobType.BUILDER,
 	ValdornConstants.JobType.WOODCUTTER,
+	ValdornConstants.JobType.WOODSPLITTER,
 	ValdornConstants.JobType.MINER,
 	ValdornConstants.JobType.GATHERER,
+	ValdornConstants.JobType.FARMER,
+	ValdornConstants.JobType.BAKER,
 ]
 
 const STARTING_JOBS: Array[ValdornConstants.JobType] = [
@@ -234,8 +249,11 @@ func get_job_counts() -> Dictionary:
 		ValdornConstants.JobType.IDLE: 0,
 		ValdornConstants.JobType.BUILDER: 0,
 		ValdornConstants.JobType.WOODCUTTER: 0,
+		ValdornConstants.JobType.WOODSPLITTER: 0,
 		ValdornConstants.JobType.MINER: 0,
 		ValdornConstants.JobType.GATHERER: 0,
+		ValdornConstants.JobType.FARMER: 0,
+		ValdornConstants.JobType.BAKER: 0,
 	}
 	for v: VillagerData in villagers.values():
 		counts[v.job] = int(counts.get(v.job, 0)) + 1
@@ -260,9 +278,10 @@ func tick(delta: float) -> void:
 	if delta <= 0.0 or world_map == null or building_manager == null:
 		return
 
-	# Attract new settlers when open housing capacity exists.
+	# Attract new settlers when open housing capacity and food exist.
 	var cap: int = building_manager.get_housing_capacity()
-	if villagers.size() < cap:
+	var has_food: bool = game_state == null or int(game_state.get_total_food_meals()) > 0
+	if villagers.size() < cap and has_food:
 		_arrival_timer += delta
 		if _arrival_timer >= ARRIVAL_INTERVAL:
 			_arrival_timer = 0.0
@@ -328,12 +347,103 @@ func _try_assign_job_task(v: VillagerData) -> bool:
 			return _assign_builder_task(v)
 		ValdornConstants.JobType.WOODCUTTER:
 			return _assign_resource_task(v, ValdornConstants.TerrainType.FOREST)
+		ValdornConstants.JobType.WOODSPLITTER:
+			return _assign_workshop_task(
+				v,
+				ValdornConstants.BuildingType.WOODSHED,
+				ValdornConstants.ResourceType.WOOD,
+				WOODSHED_WOOD_IN
+			)
 		ValdornConstants.JobType.MINER:
 			return _assign_resource_task(v, ValdornConstants.TerrainType.STONE_DEPOSIT)
 		ValdornConstants.JobType.GATHERER:
 			return _assign_resource_task(v, ValdornConstants.TerrainType.BERRY_BUSH)
+		ValdornConstants.JobType.FARMER:
+			return _assign_farmer_task(v)
+		ValdornConstants.JobType.BAKER:
+			return _assign_workshop_task(
+				v,
+				ValdornConstants.BuildingType.BAKERY,
+				ValdornConstants.ResourceType.WHEAT,
+				BAKERY_WHEAT_IN
+			)
 		_:
 			return false
+
+
+func _assign_workshop_task(
+	v: VillagerData,
+	b_type: ValdornConstants.BuildingType,
+	input_res: ValdornConstants.ResourceType,
+	input_amt: int
+) -> bool:
+	if game_state == null or int(game_state.get_resource(input_res)) < input_amt:
+		return false
+	var workshops: Array[BuildingInstance] = building_manager.get_buildings_of_type(b_type, true)
+	if workshops.is_empty():
+		return false
+	workshops.sort_custom(func(a: BuildingInstance, b: BuildingInstance) -> bool:
+		return Vector2(a.origin - v.cell).length_squared() < Vector2(b.origin - v.cell).length_squared()
+	)
+	for shop: BuildingInstance in workshops:
+		var occ: Array[Vector2i] = shop.get_occupied_cells()
+		if pathfinding.is_adjacent_to_any(v.cell, occ):
+			v.target_building_id = shop.id
+			v.state = VillagerData.State.WORKING
+			v.work_timer = 0.0
+			return true
+		var route: Array[Vector2i] = pathfinding.find_path_to_adjacent(v.cell, occ)
+		if not route.is_empty():
+			v.target_building_id = shop.id
+			v.path = route
+			v.state = VillagerData.State.MOVING_TO_WORK
+			v.work_timer = 0.0
+			return true
+	return false
+
+
+func _assign_farmer_task(v: VillagerData) -> bool:
+	var season: ValdornConstants.Season = game_state.season if game_state != null else ValdornConstants.Season.SPRING
+	if season == ValdornConstants.Season.WINTER:
+		return false
+	var farms: Array[BuildingInstance] = building_manager.get_buildings_of_type(ValdornConstants.BuildingType.FARM, true)
+	if farms.is_empty():
+		return false
+
+	# Priority 1: Ripe wheat ready to harvest (Spring, Summer, Autumn).
+	var ripe_farms: Array[BuildingInstance] = []
+	var fallow_farms: Array[BuildingInstance] = []
+	var growing_farms: Array[BuildingInstance] = []
+	for farm: BuildingInstance in farms:
+		if farm.crop_stage == BuildingInstance.CropStage.RIPE and farm.crop_yield > 0:
+			ripe_farms.append(farm)
+		elif season != ValdornConstants.Season.AUTUMN:
+			if farm.crop_stage == BuildingInstance.CropStage.FALLOW:
+				fallow_farms.append(farm)
+			elif farm.crop_stage == BuildingInstance.CropStage.PLANTED or farm.crop_stage == BuildingInstance.CropStage.GROWING:
+				growing_farms.append(farm)
+
+	for group: Array[BuildingInstance] in [ripe_farms, fallow_farms, growing_farms]:
+		if group.is_empty():
+			continue
+		group.sort_custom(func(a: BuildingInstance, b: BuildingInstance) -> bool:
+			return Vector2(a.origin - v.cell).length_squared() < Vector2(b.origin - v.cell).length_squared()
+		)
+		for farm: BuildingInstance in group:
+			var occ: Array[Vector2i] = farm.get_occupied_cells()
+			if occ.has(v.cell) or pathfinding.is_adjacent_to_any(v.cell, occ):
+				v.target_building_id = farm.id
+				v.state = VillagerData.State.WORKING
+				v.work_timer = 0.0
+				return true
+			var route: Array[Vector2i] = pathfinding.find_path_to_adjacent(v.cell, occ)
+			if not route.is_empty():
+				v.target_building_id = farm.id
+				v.path = route
+				v.state = VillagerData.State.MOVING_TO_WORK
+				v.work_timer = 0.0
+				return true
+	return false
 
 
 func _assign_builder_task(v: VillagerData) -> bool:
@@ -389,6 +499,29 @@ func _handle_moving_to_work(v: VillagerData, delta: float) -> void:
 		if not building_manager.buildings.has(v.target_building_id) or building_manager.buildings[v.target_building_id].is_constructed:
 			v.clear_task()
 			return
+	elif v.job == ValdornConstants.JobType.FARMER:
+		var season: ValdornConstants.Season = game_state.season if game_state != null else ValdornConstants.Season.SPRING
+		if season == ValdornConstants.Season.WINTER or not building_manager.buildings.has(v.target_building_id):
+			v.clear_task()
+			return
+		var farm: BuildingInstance = building_manager.buildings[v.target_building_id]
+		if not farm.is_constructed or (season == ValdornConstants.Season.AUTUMN and farm.crop_stage != BuildingInstance.CropStage.RIPE):
+			v.clear_task()
+			return
+	elif v.job == ValdornConstants.JobType.WOODSPLITTER:
+		if not building_manager.buildings.has(v.target_building_id) or not building_manager.buildings[v.target_building_id].is_constructed:
+			v.clear_task()
+			return
+		if game_state == null or int(game_state.get_resource(ValdornConstants.ResourceType.WOOD)) < WOODSHED_WOOD_IN:
+			v.clear_task()
+			return
+	elif v.job == ValdornConstants.JobType.BAKER:
+		if not building_manager.buildings.has(v.target_building_id) or not building_manager.buildings[v.target_building_id].is_constructed:
+			v.clear_task()
+			return
+		if game_state == null or int(game_state.get_resource(ValdornConstants.ResourceType.WHEAT)) < BAKERY_WHEAT_IN:
+			v.clear_task()
+			return
 	elif not world_map.resource_grid.has(v.target_cell):
 		v.clear_task()
 		return
@@ -400,6 +533,7 @@ func _handle_moving_to_work(v: VillagerData, delta: float) -> void:
 
 func _handle_working(v: VillagerData, delta: float) -> void:
 	v.anim_time += delta * 6.0
+	var eff: float = v.get_work_efficiency()
 
 	if v.job == ValdornConstants.JobType.BUILDER:
 		if not building_manager.buildings.has(v.target_building_id):
@@ -409,9 +543,35 @@ func _handle_working(v: VillagerData, delta: float) -> void:
 		if site.is_constructed:
 			v.clear_task()
 			return
-		var done: bool = building_manager.advance_construction(site.id, BUILD_WORK_PER_SEC * delta)
+		var done: bool = building_manager.advance_construction(site.id, BUILD_WORK_PER_SEC * eff * delta)
 		if done:
 			v.clear_task()
+		return
+
+	if v.job == ValdornConstants.JobType.FARMER:
+		_handle_farmer_work(v, delta * eff)
+		return
+
+	if v.job == ValdornConstants.JobType.WOODSPLITTER:
+		_handle_workshop_work(
+			v,
+			delta * eff,
+			ValdornConstants.ResourceType.WOOD,
+			WOODSHED_WOOD_IN,
+			ValdornConstants.ResourceType.FIREWOOD,
+			WOODSHED_FIREWOOD_OUT
+		)
+		return
+
+	if v.job == ValdornConstants.JobType.BAKER:
+		_handle_workshop_work(
+			v,
+			delta * eff,
+			ValdornConstants.ResourceType.WHEAT,
+			BAKERY_WHEAT_IN,
+			ValdornConstants.ResourceType.BREAD,
+			BAKERY_BREAD_OUT
+		)
 		return
 
 	# Harvester working loop
@@ -420,7 +580,7 @@ func _handle_working(v: VillagerData, delta: float) -> void:
 		return
 
 	var bonus: float = WORKPLACE_BONUS_MULT if _has_matching_workplace(v.job) else 1.0
-	v.work_timer += delta * bonus
+	v.work_timer += delta * bonus * eff
 	if v.work_timer >= HARVEST_DURATION:
 		var taken: Dictionary = world_map.harvest_resource(v.target_cell, CARRY_CAPACITY)
 		if taken.is_empty():
@@ -432,6 +592,84 @@ func _handle_working(v: VillagerData, delta: float) -> void:
 		v.target_cell = Vector2i(-1, -1)
 		if not _assign_storage_delivery(v):
 			# Keep carried goods in hand until storage becomes reachable or has free capacity.
+			v.clear_task()
+			v.retry_timer = TASK_RETRY_COOLDOWN
+
+
+func _handle_farmer_work(v: VillagerData, eff_delta: float) -> void:
+	var season: ValdornConstants.Season = game_state.season if game_state != null else ValdornConstants.Season.SPRING
+	if season == ValdornConstants.Season.WINTER or not building_manager.buildings.has(v.target_building_id):
+		v.clear_task()
+		return
+	var farm: BuildingInstance = building_manager.buildings[v.target_building_id]
+	if not farm.is_constructed:
+		v.clear_task()
+		return
+
+	if farm.crop_stage == BuildingInstance.CropStage.RIPE and farm.crop_yield > 0:
+		v.work_timer += eff_delta
+		if v.work_timer >= FARM_HARVEST_DURATION:
+			var taken: int = farm.harvest_crop(CARRY_CAPACITY)
+			building_manager.refresh_building_sprite(farm.id)
+			if taken <= 0:
+				v.clear_task()
+				return
+			v.carry_type = int(ValdornConstants.ResourceType.WHEAT)
+			v.carry_amount = taken
+			v.work_timer = 0.0
+			v.target_building_id = -1
+			if not _assign_storage_delivery(v):
+				v.clear_task()
+				v.retry_timer = TASK_RETRY_COOLDOWN
+		return
+
+	if season == ValdornConstants.Season.AUTUMN:
+		v.clear_task()
+		return
+
+	if farm.crop_stage == BuildingInstance.CropStage.FALLOW:
+		v.work_timer += eff_delta
+		if v.work_timer >= FARM_PLANT_DURATION:
+			farm.plant_crop()
+			building_manager.refresh_building_sprite(farm.id)
+			v.clear_task()
+		return
+
+	if farm.crop_stage == BuildingInstance.CropStage.PLANTED or farm.crop_stage == BuildingInstance.CropStage.GROWING:
+		v.work_timer += eff_delta
+		if v.work_timer >= FARM_TEND_DURATION:
+			v.work_timer = 0.0
+			if farm.grow_crop(FARM_TEND_GROWTH, FARM_HARVEST_YIELD):
+				building_manager.refresh_building_sprite(farm.id)
+		return
+
+	v.clear_task()
+
+
+func _handle_workshop_work(
+	v: VillagerData,
+	eff_delta: float,
+	input_res: ValdornConstants.ResourceType,
+	input_amt: int,
+	output_res: ValdornConstants.ResourceType,
+	output_amt: int
+) -> void:
+	if not building_manager.buildings.has(v.target_building_id) or not building_manager.buildings[v.target_building_id].is_constructed:
+		v.clear_task()
+		return
+	if game_state == null or int(game_state.get_resource(input_res)) < input_amt:
+		v.clear_task()
+		return
+	v.work_timer += eff_delta
+	if v.work_timer >= CRAFT_DURATION:
+		if not game_state.spend({ input_res: input_amt }):
+			v.clear_task()
+			return
+		v.carry_type = int(output_res)
+		v.carry_amount = output_amt
+		v.work_timer = 0.0
+		v.target_building_id = -1
+		if not _assign_storage_delivery(v):
 			v.clear_task()
 			v.retry_timer = TASK_RETRY_COOLDOWN
 
@@ -580,7 +818,7 @@ func _evacuate_villager(v: VillagerData) -> void:
 func _advance_along_path(v: VillagerData, delta: float) -> bool:
 	if v.path.is_empty():
 		return true
-	var speed_mult: float = pathfinding.get_move_speed_multiplier(v.cell, building_manager)
+	var speed_mult: float = pathfinding.get_move_speed_multiplier(v.cell, building_manager) * v.get_work_efficiency()
 	var speed: float = BASE_WALK_SPEED * speed_mult
 	var remaining_move: float = speed * delta
 	v.anim_time += delta * 7.5 * speed_mult
@@ -686,6 +924,10 @@ func _job_to_row(job: ValdornConstants.JobType) -> int:
 			return 4
 		ValdornConstants.JobType.FARMER:
 			return 5
+		ValdornConstants.JobType.BAKER:
+			return 6
+		ValdornConstants.JobType.WOODSPLITTER:
+			return 7
 		_:
 			return 0
 
@@ -729,8 +971,14 @@ func _draw_carry_badges() -> void:
 				badge_color = Color(0.68, 0.42, 0.22, 1.0)
 			ValdornConstants.ResourceType.STONE:
 				badge_color = Color(0.76, 0.78, 0.82, 1.0)
+			ValdornConstants.ResourceType.FIREWOOD:
+				badge_color = Color(0.96, 0.56, 0.20, 1.0)
 			ValdornConstants.ResourceType.BERRIES:
 				badge_color = Color(0.88, 0.24, 0.28, 1.0)
+			ValdornConstants.ResourceType.WHEAT:
+				badge_color = Color(0.94, 0.82, 0.28, 1.0)
+			ValdornConstants.ResourceType.BREAD:
+				badge_color = Color(0.88, 0.62, 0.28, 1.0)
 		var p: Vector2 = v.position.round() + Vector2(-2.0, -11.0)
 		_badge_overlay.draw_rect(Rect2(p - Vector2(1.0, 1.0), Vector2(6.0, 5.0)), Color(0.13, 0.11, 0.16, 0.92), true)
 		_badge_overlay.draw_rect(Rect2(p, Vector2(4.0, 3.0)), badge_color, true)

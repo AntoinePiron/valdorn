@@ -179,3 +179,30 @@ func test_total_resources_and_add_resource_capped() -> void:
 	assert_eq(_state.add_resource_capped(ValdornConstants.ResourceType.STONE, 5, cap), 0)
 	assert_eq(_state.get_total_resources(), cap)
 	assert_eq(events.size(), 1)
+
+
+func test_clock_ticks_days_seasons_and_respects_pause() -> void:
+	var season_events: Array = []
+	_state.season_changed.connect(func(s: int, y: int) -> void:
+		season_events.append({ "season": s, "year": y })
+	)
+
+	assert_eq(_state.get_total_food_meals(), 70, "40 Berries + 15 Bread * 2 = 70 meals")
+
+	# Pause freezes clock progression.
+	_state.set_time_scale(0.0)
+	assert_eq(_state.tick_clock(ValdornConstants.SECONDS_PER_DAY * 3.0), 0)
+	assert_eq(_state.day, 1)
+
+	# 2x speed advances 1 full day in half SECONDS_PER_DAY.
+	_state.set_time_scale(2.0)
+	assert_eq(_state.tick_clock(ValdornConstants.SECONDS_PER_DAY * 0.5), 1)
+	assert_eq(_state.day, 2)
+
+	# Advance remaining 14 days to trigger Spring -> Summer transition.
+	_state.set_time_scale(1.0)
+	assert_eq(_state.tick_clock(ValdornConstants.SECONDS_PER_DAY * 14.0), 14)
+	assert_eq(_state.season, ValdornConstants.Season.SUMMER)
+	assert_eq(_state.day, 1)
+	assert_eq(season_events.size(), 1)
+	assert_eq(int(season_events[0]["season"]), int(ValdornConstants.Season.SUMMER))

@@ -7,6 +7,9 @@ signal world_generated(seed_value: int)
 signal terrain_changed(cell: Vector2i, new_terrain: ValdornConstants.TerrainType)
 
 const TILESET_TEXTURE: Texture2D = preload("res://assets/tilesets/terrain_tileset.png")
+const TILESET_SUMMER: Texture2D = preload("res://assets/tilesets/terrain_summer.png")
+const TILESET_AUTUMN: Texture2D = preload("res://assets/tilesets/terrain_autumn.png")
+const TILESET_WINTER: Texture2D = preload("res://assets/tilesets/terrain_winter.png")
 
 # Atlas coordinates in terrain_tileset.png (4x3 grid of 16x16 tiles)
 const ATLAS_GRASS_BASE := Vector2i(0, 0)
@@ -30,8 +33,10 @@ var ground_layer: TileMapLayer
 var feature_layer: TileMapLayer
 var terrain_grid: Dictionary = {}
 var resource_grid: Dictionary = {}
+var current_season: ValdornConstants.Season = ValdornConstants.Season.SPRING
 
 var _tileset: TileSet
+var _atlas_source: TileSetAtlasSource
 
 
 func _ready() -> void:
@@ -67,15 +72,34 @@ func _build_tileset() -> TileSet:
 	ts.tile_size = Vector2i(ValdornConstants.TILE_SIZE, ValdornConstants.TILE_SIZE)
 
 	var source := TileSetAtlasSource.new()
-	source.texture = TILESET_TEXTURE
+	source.texture = _get_season_texture(current_season)
 	source.texture_region_size = Vector2i(ValdornConstants.TILE_SIZE, ValdornConstants.TILE_SIZE)
 
 	for row: int in range(3):
 		for col: int in range(4):
 			source.create_tile(Vector2i(col, row))
 
+	_atlas_source = source
 	ts.add_source(source, 0)
 	return ts
+
+
+func _get_season_texture(season: ValdornConstants.Season) -> Texture2D:
+	match season:
+		ValdornConstants.Season.SUMMER:
+			return TILESET_SUMMER
+		ValdornConstants.Season.AUTUMN:
+			return TILESET_AUTUMN
+		ValdornConstants.Season.WINTER:
+			return TILESET_WINTER
+		_:
+			return TILESET_TEXTURE
+
+
+func apply_season(season: ValdornConstants.Season) -> void:
+	current_season = season
+	if _atlas_source != null:
+		_atlas_source.texture = _get_season_texture(season)
 
 
 func generate_world(seed_value: int) -> void:

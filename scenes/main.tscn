@@ -1,4 +1,4 @@
-[gd_scene load_steps=7 format=3]
+[gd_scene load_steps=8 format=3]
 
 [ext_resource type="Script" path="res://scripts/main.gd" id="1_main"]
 [ext_resource type="PackedScene" path="res://scenes/world/world_map.tscn" id="2_world_map"]
@@ -6,6 +6,7 @@
 [ext_resource type="Script" path="res://scripts/villagers/villager_manager.gd" id="4_villager_manager"]
 [ext_resource type="Script" path="res://scripts/world/tile_cursor.gd" id="5_tile_cursor"]
 [ext_resource type="Script" path="res://scripts/world/world_camera.gd" id="6_world_camera"]
+[ext_resource type="Script" path="res://scripts/world/season_effects.gd" id="7_season_effects"]
 
 [node name="Main" type="Node2D"]
 script = ExtResource("1_main")
@@ -27,6 +28,16 @@ script = ExtResource("5_tile_cursor")
 script = ExtResource("6_world_camera")
 
 [node name="HUD" type="CanvasLayer" parent="."]
+
+[node name="SeasonEffects" type="Control" parent="HUD"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+script = ExtResource("7_season_effects")
 
 [node name="TopBar" type="PanelContainer" parent="HUD"]
 anchors_preset = 10
@@ -52,11 +63,17 @@ theme_override_constants/separation = 14
 layout_mode = 2
 theme_override_constants/separation = 10
 
+[node name="SeasonLabel" type="Label" parent="HUD/TopBar/Margin/HBox/LeftGroup"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.56, 0.88, 0.5, 1)
+theme_override_font_sizes/font_size = 13
+text = "Y1 · Spring"
+
 [node name="StatusLabel" type="Label" parent="HUD/TopBar/Margin/HBox/LeftGroup"]
 layout_mode = 2
 theme_override_colors/font_color = Color(0.98, 0.94, 0.84, 1)
 theme_override_font_sizes/font_size = 13
-text = "Y1 · Spring D1  |  Seed: 1042  |  Pop: 4/4  |  Cap: 200"
+text = "D1  |  Seed: 1042  |  Pop: 4/4  |  Cap: 140/200"
 
 [node name="NewMapButton" type="Button" parent="HUD/TopBar/Margin/HBox/LeftGroup"]
 layout_mode = 2
@@ -79,6 +96,14 @@ theme_override_colors/font_color = Color(0.95, 0.93, 0.88, 1)
 theme_override_font_sizes/font_size = 13
 text = "Wood 40  Stone 20  Firewood 25  Berries 40  Wheat 0  Bread 15"
 
+[node name="AlertsBox" type="HBoxContainer" parent="HUD"]
+offset_left = 10.0
+offset_top = 58.0
+offset_right = 880.0
+offset_bottom = 86.0
+mouse_filter = 2
+theme_override_constants/separation = 6
+
 [node name="JobsPanel" type="PanelContainer" parent="HUD"]
 anchors_preset = 1
 anchor_left = 1.0
@@ -86,7 +111,7 @@ anchor_right = 1.0
 offset_left = -224.0
 offset_top = 58.0
 offset_right = -10.0
-offset_bottom = 204.0
+offset_bottom = 262.0
 grow_horizontal = 0
 
 [node name="Margin" type="MarginContainer" parent="HUD/JobsPanel"]
@@ -168,7 +193,7 @@ theme_override_constants/margin_bottom = 5
 layout_mode = 2
 theme_override_colors/font_color = Color(0.88, 0.84, 0.76, 1)
 theme_override_font_sizes/font_size = 12
-text = "Space: Pause · 1-7: Build · X: Demolish · Right-Drag: Pan · Scroll: Zoom · F: Fullscreen"
+text = "Space: Pause · 1-9: Build · X: Demolish · Right-Drag: Pan · Scroll: Zoom · F: Fullscreen"
 horizontal_alignment = 2
 vertical_alignment = 1
 
@@ -178,9 +203,9 @@ anchor_left = 0.5
 anchor_top = 1.0
 anchor_right = 0.5
 anchor_bottom = 1.0
-offset_left = -460.0
+offset_left = -496.0
 offset_top = -50.0
-offset_right = 460.0
+offset_right = 496.0
 offset_bottom = -10.0
 grow_horizontal = 2
 grow_vertical = 0
@@ -194,5 +219,5 @@ theme_override_constants/margin_bottom = 4
 
 [node name="ButtonsHBox" type="HBoxContainer" parent="HUD/BuildBar/Margin"]
 layout_mode = 2
-theme_override_constants/separation = 6
+theme_override_constants/separation = 5
 alignment = 1

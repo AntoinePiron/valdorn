@@ -41,7 +41,6 @@ func _run_capture() -> void:
 		return
 	root.add_child(main)
 
-	# Pause so 01_initial_keep captures clean starting state before villagers wander away.
 	var gs: Node = root.get_node_or_null("GameState")
 	if gs != null:
 		gs.set_time_scale(0.0)
@@ -49,42 +48,59 @@ func _run_capture() -> void:
 	for _i: int in range(6):
 		await process_frame
 
+	# Screenshot 1: Clean Spring starting village showing 7-job panel & 9-building toolbar.
 	if not _save_frame(abs_dir.path_join("01_initial_keep.png")):
 		quit(1)
 		return
 
-	# Populate a mini-village and step live villager simulation so construction progress bar & walking show clearly.
 	var bm: BuildingManager = main.get("building_manager") as BuildingManager
 	var vm: VillagerManager = main.get("villager_manager") as VillagerManager
 	var cursor: TileCursor = main.get("tile_cursor") as TileCursor
+	var fx: SeasonEffects = main.get("season_effects") as SeasonEffects
 	if bm == null or vm == null or cursor == null:
 		printerr("ERROR: Could not resolve BuildingManager, VillagerManager, or TileCursor on Main")
 		quit(1)
 		return
 
+	# Populate a thriving village showcasing M4 buildings (Farm, Woodshed, Bakery) in Autumn.
 	var keep: BuildingInstance = _find_keep(bm)
+	var farm: BuildingInstance = null
 	if keep != null:
 		var k: Vector2i = keep.origin
 		_try_place(bm, ValdornConstants.BuildingType.COTTAGE, k + Vector2i(-3, 0), true)
-		_try_place(bm, ValdornConstants.BuildingType.FARM, k + Vector2i(3, 0), true)
-		var site: BuildingInstance = _try_place(bm, ValdornConstants.BuildingType.WOODCUTTER, k + Vector2i(0, 3), false)
+		farm = _try_place(bm, ValdornConstants.BuildingType.FARM, k + Vector2i(3, 0), true)
+		if farm != null:
+			farm.plant_crop()
+			farm.grow_crop(1.0)
+			bm.refresh_building_sprite(farm.id)
+		_try_place(bm, ValdornConstants.BuildingType.WOODSHED, k + Vector2i(-3, 3), true)
+		_try_place(bm, ValdornConstants.BuildingType.BAKERY, k + Vector2i(3, 3), true)
 		_try_place(bm, ValdornConstants.BuildingType.PATH, k + Vector2i(0, 2), true)
 		_try_place(bm, ValdornConstants.BuildingType.PATH, k + Vector2i(1, 2), true)
 		_try_place(bm, ValdornConstants.BuildingType.PATH, k + Vector2i(-1, 1), true)
 		_try_place(bm, ValdornConstants.BuildingType.PATH, k + Vector2i(2, 1), true)
+		var site: BuildingInstance = _try_place(bm, ValdornConstants.BuildingType.WOODCUTTER, k + Vector2i(0, 3), false)
 
-		# Step simulation a couple of seconds so villagers head to work and the builder starts constructing
-		# without clipping the Gatherer behind TopBar.
+		# Spawn M4 specialist villagers (Farmer, Baker, Woodsplitter) for clear visual diversity.
+		vm.spawn_villager(ValdornConstants.JobType.FARMER, k + Vector2i(3, -1))
+		vm.spawn_villager(ValdornConstants.JobType.BAKER, k + Vector2i(2, 3))
+		vm.spawn_villager(ValdornConstants.JobType.WOODSPLITTER, k + Vector2i(-2, 2))
 		if gs != null:
+			gs.add_resource(ValdornConstants.ResourceType.WHEAT, 12)
+			main.set("_suppress_day_survival", true)
+			gs.set_season(ValdornConstants.Season.AUTUMN, 8, 1)
+			main.set("_suppress_day_survival", false)
 			gs.set_time_scale(1.0)
-		for _s: int in range(12):
+		for _s: int in range(10):
 			vm.tick(0.2)
 		if site != null and site.work_done <= 0.0:
 			bm.advance_construction(site.id, 14.0)
+		if fx != null:
+			fx.step_particles(0.8)
 		if gs != null:
 			gs.set_time_scale(0.0)
 
-		# Activate Storage build mode with a valid green ghost preview (freeze mouse polling for screenshot).
+		# Screenshot 2: Autumn village with ripe golden wheat, Woodshed, Bakery & valid ghost preview.
 		cursor.set_process(false)
 		cursor.set_build_mode(int(ValdornConstants.BuildingType.STORAGE))
 		var preview_cell: Vector2i = _find_valid_origin(bm, ValdornConstants.BuildingType.STORAGE, k + Vector2i(0, -2))
@@ -98,6 +114,29 @@ func _run_capture() -> void:
 		await process_frame
 
 	if not _save_frame(abs_dir.path_join("02_village_and_build_preview.png")):
+		quit(1)
+		return
+
+	# Screenshot 3: Snowy Winter survival view with frosted farm, drifting snow, and low-firewood alert pill.
+	cursor.clear_mode()
+	cursor.is_hovering = false
+	cursor.refresh_preview()
+	main.call("_refresh_build_toolbar_state")
+	if gs != null:
+		main.set("_suppress_day_survival", true)
+		gs.add_resource(ValdornConstants.ResourceType.FIREWOOD, -21)
+		gs.set_season(ValdornConstants.Season.WINTER, 4, 1)
+		main.set("_suppress_day_survival", false)
+	if bm != null:
+		bm.apply_winter_frost()
+	if fx != null:
+		fx.step_particles(1.2)
+	main.call("_refresh_alerts")
+
+	for _i: int in range(5):
+		await process_frame
+
+	if not _save_frame(abs_dir.path_join("03_winter_survival.png")):
 		quit(1)
 		return
 

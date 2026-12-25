@@ -9,6 +9,7 @@ const DEFAULT_MAP_HEIGHT: int = 64
 const DEFAULT_MAP_SEED: int = 1042
 const DAYS_PER_SEASON: int = 15
 const SEASONS_PER_YEAR: int = 4
+const SECONDS_PER_DAY: float = 12.0
 
 # World canvas z-index layers
 const Z_GROUND: int = 0
@@ -52,12 +53,15 @@ enum BuildingType {
 	FARM,
 	STORAGE,
 	PATH,
+	WOODSHED,
+	BAKERY,
 }
 
 enum JobType {
 	IDLE,
 	BUILDER,
 	WOODCUTTER,
+	WOODSPLITTER,
 	MINER,
 	GATHERER,
 	FARMER,
@@ -69,6 +73,13 @@ const SEASON_NAMES: Dictionary = {
 	Season.SUMMER: "Summer",
 	Season.AUTUMN: "Autumn",
 	Season.WINTER: "Winter",
+}
+
+const SEASON_COLORS: Dictionary = {
+	Season.SPRING: Color(0.56, 0.88, 0.50, 1.0),
+	Season.SUMMER: Color(0.98, 0.84, 0.38, 1.0),
+	Season.AUTUMN: Color(0.94, 0.58, 0.28, 1.0),
+	Season.WINTER: Color(0.68, 0.86, 0.98, 1.0),
 }
 
 const RESOURCE_NAMES: Dictionary = {
@@ -117,6 +128,7 @@ const JOB_NAMES: Dictionary = {
 	JobType.IDLE: "Idle",
 	JobType.BUILDER: "Builder",
 	JobType.WOODCUTTER: "Woodcutter",
+	JobType.WOODSPLITTER: "Splitter",
 	JobType.MINER: "Miner",
 	JobType.GATHERER: "Gatherer",
 	JobType.FARMER: "Farmer",

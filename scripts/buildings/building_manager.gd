@@ -240,6 +240,75 @@ func has_constructed_building_of_type(b_type: ValdornConstants.BuildingType) -> 
 	return false
 
 
+func get_buildings_of_type(
+	b_type: ValdornConstants.BuildingType,
+	constructed_only: bool = true
+) -> Array[BuildingInstance]:
+	var result: Array[BuildingInstance] = []
+	for b: BuildingInstance in buildings.values():
+		if b.type != b_type:
+			continue
+		if constructed_only and not b.is_constructed:
+			continue
+		result.append(b)
+	return result
+
+
+func get_dwelling_count() -> int:
+	var count: int = 0
+	for b: BuildingInstance in buildings.values():
+		if b.is_constructed and (
+			b.type == ValdornConstants.BuildingType.KEEP
+			or b.type == ValdornConstants.BuildingType.COTTAGE
+		):
+			count += 1
+	return count
+
+
+func refresh_building_sprite(building_id: int) -> void:
+	if not buildings.has(building_id) or not _sprites.has(building_id):
+		return
+	var instance: BuildingInstance = buildings[building_id]
+	var sprite: Sprite2D = _sprites[building_id]
+	sprite.texture = _make_building_texture(instance)
+
+
+func advance_farm_growth(season: ValdornConstants.Season) -> void:
+	var growth_rate: float = 0.0
+	match season:
+		ValdornConstants.Season.SPRING:
+			growth_rate = 0.07
+		ValdornConstants.Season.SUMMER:
+			growth_rate = 0.10
+		ValdornConstants.Season.AUTUMN:
+			growth_rate = 0.05
+		_:
+			return
+	for b: BuildingInstance in buildings.values():
+		if b.is_constructed and b.type == ValdornConstants.BuildingType.FARM:
+			if b.grow_crop(growth_rate):
+				refresh_building_sprite(b.id)
+
+
+func apply_winter_frost() -> void:
+	for b: BuildingInstance in buildings.values():
+		if b.is_constructed and b.type == ValdornConstants.BuildingType.FARM:
+			if b.apply_frost():
+				refresh_building_sprite(b.id)
+
+
+func apply_season_tint(season: ValdornConstants.Season) -> void:
+	match season:
+		ValdornConstants.Season.SUMMER:
+			modulate = Color(1.02, 1.01, 0.96, 1.0)
+		ValdornConstants.Season.AUTUMN:
+			modulate = Color(1.02, 0.96, 0.90, 1.0)
+		ValdornConstants.Season.WINTER:
+			modulate = Color(0.90, 0.95, 1.04, 1.0)
+		_:
+			modulate = Color(1.0, 1.0, 1.0, 1.0)
+
+
 func get_nearest_building_of_types(
 	from_cell: Vector2i,
 	types: Array[ValdornConstants.BuildingType],
@@ -318,7 +387,14 @@ func _make_building_texture(instance: BuildingInstance) -> AtlasTexture:
 	var tex := AtlasTexture.new()
 	tex.atlas = BUILDINGS_ATLAS
 	if instance.is_constructed:
-		tex.region = Rect2(BuildingCatalog.get_definition(instance.type)["atlas_region"])
+		if instance.type == ValdornConstants.BuildingType.FARM:
+			var stage_region: Rect2i = BuildingCatalog.FARM_STAGE_REGIONS.get(
+				instance.crop_stage,
+				BuildingCatalog.get_definition(instance.type)["atlas_region"]
+			)
+			tex.region = Rect2(stage_region)
+		else:
+			tex.region = Rect2(BuildingCatalog.get_definition(instance.type)["atlas_region"])
 	else:
 		tex.region = Rect2(BuildingCatalog.get_construction_region(instance.footprint))
 	return tex

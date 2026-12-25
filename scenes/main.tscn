@@ -1,21 +1,26 @@
-[gd_scene load_steps=5 format=3]
+[gd_scene load_steps=6 format=3]
 
 [ext_resource type="Script" path="res://scripts/main.gd" id="1_main"]
 [ext_resource type="PackedScene" path="res://scenes/world/world_map.tscn" id="2_world_map"]
-[ext_resource type="Script" path="res://scripts/world/tile_cursor.gd" id="3_tile_cursor"]
-[ext_resource type="Script" path="res://scripts/world/world_camera.gd" id="4_world_camera"]
+[ext_resource type="Script" path="res://scripts/buildings/building_manager.gd" id="3_building_manager"]
+[ext_resource type="Script" path="res://scripts/world/tile_cursor.gd" id="4_tile_cursor"]
+[ext_resource type="Script" path="res://scripts/world/world_camera.gd" id="5_world_camera"]
 
 [node name="Main" type="Node2D"]
 script = ExtResource("1_main")
 
 [node name="WorldMap" parent="." instance=ExtResource("2_world_map")]
 
+[node name="BuildingManager" type="Node2D" parent="."]
+z_index = 2
+script = ExtResource("3_building_manager")
+
 [node name="TileCursor" type="Node2D" parent="."]
 z_index = 10
-script = ExtResource("3_tile_cursor")
+script = ExtResource("4_tile_cursor")
 
 [node name="WorldCamera" type="Camera2D" parent="."]
-script = ExtResource("4_world_camera")
+script = ExtResource("5_world_camera")
 
 [node name="HUD" type="CanvasLayer" parent="."]
 
@@ -46,14 +51,14 @@ theme_override_constants/separation = 12
 [node name="StatusLabel" type="Label" parent="HUD/TopBar/Margin/HBox/LeftGroup"]
 layout_mode = 2
 theme_override_colors/font_color = Color(0.98, 0.94, 0.84, 1)
-theme_override_font_sizes/font_size = 14
-text = "Y1 · Spring D1  |  Seed: 1042"
+theme_override_font_sizes/font_size = 13
+text = "Y1 · Spring D1  |  Seed: 1042  |  Housing: 0/4  |  Cap: 200"
 
 [node name="NewMapButton" type="Button" parent="HUD/TopBar/Margin/HBox/LeftGroup"]
 layout_mode = 2
 focus_mode = 0
 theme_override_colors/font_color = Color(0.98, 0.90, 0.68, 1)
-theme_override_font_sizes/font_size = 14
+theme_override_font_sizes/font_size = 13
 text = "New Map"
 
 [node name="Spacer" type="Control" parent="HUD/TopBar/Margin/HBox"]
@@ -63,7 +68,7 @@ size_flags_horizontal = 3
 [node name="ResourcesLabel" type="Label" parent="HUD/TopBar/Margin/HBox"]
 layout_mode = 2
 theme_override_colors/font_color = Color(0.95, 0.93, 0.88, 1)
-theme_override_font_sizes/font_size = 14
+theme_override_font_sizes/font_size = 13
 text = "Wood 40  Stone 20  Firewood 25  Berries 40  Wheat 0  Bread 15"
 
 [node name="BottomLeftBar" type="PanelContainer" parent="HUD"]
@@ -71,17 +76,17 @@ anchors_preset = 2
 anchor_top = 1.0
 anchor_bottom = 1.0
 offset_left = 10.0
-offset_top = -46.0
-offset_right = 440.0
-offset_bottom = -10.0
+offset_top = -90.0
+offset_right = 470.0
+offset_bottom = -56.0
 grow_vertical = 0
 
 [node name="Margin" type="MarginContainer" parent="HUD/BottomLeftBar"]
 layout_mode = 2
 theme_override_constants/margin_left = 12
-theme_override_constants/margin_top = 6
+theme_override_constants/margin_top = 5
 theme_override_constants/margin_right = 12
-theme_override_constants/margin_bottom = 6
+theme_override_constants/margin_bottom = 5
 
 [node name="HBox" type="HBoxContainer" parent="HUD/BottomLeftBar/Margin"]
 layout_mode = 2
@@ -91,13 +96,13 @@ theme_override_constants/separation = 14
 layout_mode = 2
 size_flags_horizontal = 3
 theme_override_colors/font_color = Color(0.98, 0.94, 0.84, 1)
-theme_override_font_sizes/font_size = 14
+theme_override_font_sizes/font_size = 13
 text = "Hover a tile to inspect"
 
 [node name="ZoomLabel" type="Label" parent="HUD/BottomLeftBar/Margin/HBox"]
 layout_mode = 2
 theme_override_colors/font_color = Color(0.94, 0.78, 0.38, 1)
-theme_override_font_sizes/font_size = 14
+theme_override_font_sizes/font_size = 13
 text = "3.0×"
 
 [node name="BottomRightBar" type="PanelContainer" parent="HUD"]
@@ -106,24 +111,49 @@ anchor_left = 1.0
 anchor_top = 1.0
 anchor_right = 1.0
 anchor_bottom = 1.0
-offset_left = -530.0
-offset_top = -46.0
+offset_left = -540.0
+offset_top = -90.0
 offset_right = -10.0
-offset_bottom = -10.0
+offset_bottom = -56.0
 grow_horizontal = 0
 grow_vertical = 0
 
 [node name="Margin" type="MarginContainer" parent="HUD/BottomRightBar"]
 layout_mode = 2
 theme_override_constants/margin_left = 12
-theme_override_constants/margin_top = 6
+theme_override_constants/margin_top = 5
 theme_override_constants/margin_right = 12
-theme_override_constants/margin_bottom = 6
+theme_override_constants/margin_bottom = 5
 
 [node name="HintLabel" type="Label" parent="HUD/BottomRightBar/Margin"]
 layout_mode = 2
 theme_override_colors/font_color = Color(0.88, 0.84, 0.76, 1)
 theme_override_font_sizes/font_size = 12
-text = "WASD/Arrows/Right-Drag: Pan · Scroll: Zoom · R: New Map · F: Fullscreen"
+text = "1-7: Build · X: Demolish · Esc: Cancel · Right-Drag: Pan · Scroll: Zoom · F: Fullscreen"
 horizontal_alignment = 2
 vertical_alignment = 1
+
+[node name="BuildBar" type="PanelContainer" parent="HUD"]
+anchors_preset = 7
+anchor_left = 0.5
+anchor_top = 1.0
+anchor_right = 0.5
+anchor_bottom = 1.0
+offset_left = -460.0
+offset_top = -50.0
+offset_right = 460.0
+offset_bottom = -10.0
+grow_horizontal = 2
+grow_vertical = 0
+
+[node name="Margin" type="MarginContainer" parent="HUD/BuildBar"]
+layout_mode = 2
+theme_override_constants/margin_left = 8
+theme_override_constants/margin_top = 4
+theme_override_constants/margin_right = 8
+theme_override_constants/margin_bottom = 4
+
+[node name="ButtonsHBox" type="HBoxContainer" parent="HUD/BuildBar/Margin"]
+layout_mode = 2
+theme_override_constants/separation = 6
+alignment = 1

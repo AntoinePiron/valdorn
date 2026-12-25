@@ -35,6 +35,17 @@ enum TerrainType {
 	BERRY_BUSH,
 }
 
+enum BuildingType {
+	KEEP,
+	COTTAGE,
+	WOODCUTTER,
+	QUARRY,
+	GATHERER,
+	FARM,
+	STORAGE,
+	PATH,
+}
+
 enum JobType {
 	IDLE,
 	BUILDER,

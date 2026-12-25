@@ -3,6 +3,7 @@ extends RefCounted
 
 ## Minimal zero-dependency unit test base class for Valdorn (Godot 4.8).
 
+var tree: SceneTree
 var _failures: PackedStringArray = []
 
 
@@ -59,7 +60,7 @@ func assert_gt(actual: float, threshold: float, msg: String = "") -> void:
 
 
 func assert_approx(actual: float, expected: float, epsilon: float = 0.001, msg: String = "") -> void:
-	if absf(actual - expected) > epsilon:
+	if is_nan(actual) or is_nan(expected) or not (absf(actual - expected) <= epsilon):
 		var detail: String = "Expected ~%s (±%s), got %s" % [str(expected), str(epsilon), str(actual)]
 		_record_failure("%s (%s)" % [msg, detail] if not msg.is_empty() else detail)
 

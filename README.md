@@ -21,13 +21,18 @@ A peaceful 2D medieval city-builder in **16×16 pixel art** (*Banished*-inspired
 # Run full headless verification (import + unit tests + smoke boot)
 ./tools/run_tests.sh
 
-# Or run unit tests directly
+# Override the Godot executable if it is not on PATH or at the default macOS path
+GODOT_BIN=/path/to/godot ./tools/run_tests.sh
+
+# Run unit tests directly (requires running --import at least once on a fresh clone)
 /Applications/Godot.app/Contents/MacOS/Godot --headless --path . --script res://tests/run_tests.gd
 ```
 
 ## Testing & Branch Workflow
 
 - Unit tests live in `tests/unit/test_*.gd`, extend `ValdornTestSuite` (`tests/test_suite.gd`), and run headlessly via `tests/run_tests.gd`.
+- Runtime `ERROR:` / `SCRIPT ERROR:` / `SHADER ERROR:` messages are intercepted by `Logger` inside `run_tests.gd` and also checked by `tools/run_tests.sh` so errors never silently pass.
+- GitHub Actions (`.github/workflows/tests.yml`) runs `./tools/run_tests.sh` automatically on every PR and push to `main` using `appsinacup/setup-godot-action@v1.0.2`.
 - All changes are developed on feature branches and opened as Pull Requests against `main` — never pushed directly to `main`.
 - Always run `./tools/run_tests.sh` before opening or merging a PR.
 

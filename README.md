@@ -1,5 +1,7 @@
 # Valdorn
 
+> **AI Benchmark Project**: This project is 100% coded using **Gemini** on **Antigravity**.
+
 A peaceful 2D medieval city-builder in **16×16 pixel art** (*Banished*-inspired: seasons, winter survival, economy and production chains, autonomous villagers, no combat), built with **Godot 4.8** (`GDScript`).
 
 ## Prerequisites

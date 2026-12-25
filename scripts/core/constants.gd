@@ -4,6 +4,9 @@ extends RefCounted
 ## Core simulation constants and enums shared across Valdorn.
 
 const TILE_SIZE: int = 16
+const DEFAULT_MAP_WIDTH: int = 64
+const DEFAULT_MAP_HEIGHT: int = 64
+const DEFAULT_MAP_SEED: int = 1042
 const DAYS_PER_SEASON: int = 15
 const SEASONS_PER_YEAR: int = 4
 
@@ -25,6 +28,7 @@ enum ResourceType {
 
 enum TerrainType {
 	GRASS,
+	SHORE,
 	FOREST,
 	STONE_DEPOSIT,
 	WATER,
@@ -68,10 +72,26 @@ const RESOURCE_SHORT_LABELS: Dictionary = {
 
 const TERRAIN_NAMES: Dictionary = {
 	TerrainType.GRASS: "Grass",
+	TerrainType.SHORE: "Riverbank",
 	TerrainType.FOREST: "Forest",
 	TerrainType.STONE_DEPOSIT: "Stone Deposit",
 	TerrainType.WATER: "Water",
 	TerrainType.BERRY_BUSH: "Berry Bush",
+}
+
+const TERRAIN_RESOURCES: Dictionary = {
+	TerrainType.FOREST: {
+		"type": ResourceType.WOOD,
+		"amount": 15,
+	},
+	TerrainType.STONE_DEPOSIT: {
+		"type": ResourceType.STONE,
+		"amount": 25,
+	},
+	TerrainType.BERRY_BUSH: {
+		"type": ResourceType.BERRIES,
+		"amount": 20,
+	},
 }
 
 const JOB_NAMES: Dictionary = {

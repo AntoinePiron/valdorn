@@ -34,12 +34,29 @@ func get_resource(type: ValdornConstants.ResourceType) -> int:
 	return int(resources.get(type, 0))
 
 
+func get_total_resources() -> int:
+	var total: int = 0
+	for val: Variant in resources.values():
+		total += int(val)
+	return total
+
+
 func add_resource(type: ValdornConstants.ResourceType, amount: int) -> void:
 	if amount == 0:
 		return
 	var current: int = int(resources.get(type, 0))
 	resources[type] = max(0, current + amount)
 	resources_changed.emit(resources.duplicate())
+
+
+func add_resource_capped(type: ValdornConstants.ResourceType, amount: int, storage_cap: int) -> int:
+	if amount <= 0 or storage_cap <= 0:
+		return 0
+	var free_space: int = maxi(0, storage_cap - get_total_resources())
+	var accepted: int = mini(amount, free_space)
+	if accepted > 0:
+		add_resource(type, accepted)
+	return accepted
 
 
 func add_resources(deltas: Dictionary) -> void:

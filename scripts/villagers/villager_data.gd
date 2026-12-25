@@ -22,6 +22,7 @@ var target_building_id: int = -1
 var target_cell: Vector2i = Vector2i(-1, -1)
 var work_timer: float = 0.0
 var idle_timer: float = 0.0
+var retry_timer: float = 0.0
 var carry_type: int = -1
 var carry_amount: int = 0
 var facing_left: bool = false
@@ -41,14 +42,21 @@ func clear_task() -> void:
 	target_building_id = -1
 	target_cell = Vector2i(-1, -1)
 	work_timer = 0.0
+	retry_timer = 0.0
 	state = State.IDLE
 
 
 func get_action_label() -> String:
 	match state:
 		State.IDLE:
+			if carry_amount > 0 and carry_type >= 0:
+				var held_name: String = ValdornConstants.RESOURCE_SHORT_LABELS.get(carry_type, "Goods")
+				return "Holding %d %s" % [carry_amount, held_name]
 			return "Idle"
 		State.WANDERING:
+			if carry_amount > 0 and carry_type >= 0:
+				var held_name: String = ValdornConstants.RESOURCE_SHORT_LABELS.get(carry_type, "Goods")
+				return "Holding %d %s" % [carry_amount, held_name]
 			return "Wandering"
 		State.MOVING_TO_WORK:
 			return "Walking"

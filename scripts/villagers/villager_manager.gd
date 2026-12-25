@@ -15,6 +15,8 @@ const WORKPLACE_BONUS_MULT: float = 1.35
 const CARRY_CAPACITY: int = 5
 const ARRIVAL_INTERVAL: float = 12.0
 const WANDER_IDLE_DELAY: float = 1.8
+const TASK_RETRY_COOLDOWN: float = 0.75
+const MAX_TASK_CANDIDATES: int = 12
 
 const ASSIGNABLE_JOBS: Array[ValdornConstants.JobType] = [
 	ValdornConstants.JobType.BUILDER,
@@ -42,7 +44,9 @@ var pathfinding: PathfindingGrid = PathfindingGrid.new()
 
 var villagers: Dictionary[int, VillagerData] = {}
 var _sprites: Dictionary[int, Sprite2D] = {}
+var _badge_overlay: Node2D
 var _next_id: int = 1
+var _spawn_rr_index: int = 0
 var _arrival_timer: float = 0.0
 var _rng: RandomNumberGenerator = RandomNumberGenerator.new()
 
@@ -50,6 +54,13 @@ var _rng: RandomNumberGenerator = RandomNumberGenerator.new()
 func _ready() -> void:
 	z_index = ValdornConstants.Z_VILLAGERS
 	_rng.seed = 2026
+	if _badge_overlay == null:
+		_badge_overlay = Node2D.new()
+		_badge_overlay.name = "BadgeOverlay"
+		# Relative to Z_VILLAGERS so badges always render above child villager sprites.
+		_badge_overlay.z_index = 1
+		_badge_overlay.draw.connect(_draw_carry_badges)
+		add_child(_badge_overlay)
 
 
 func initialize(p_world_map: WorldMap, p_building_manager: BuildingManager, p_game_state: Node) -> void:
@@ -84,6 +95,11 @@ func _disconnect_signals() -> void:
 
 func _on_terrain_changed(cell: Vector2i, _new_terrain: ValdornConstants.TerrainType) -> void:
 	pathfinding.update_cell(cell, world_map, building_manager)
+	for v: VillagerData in villagers.values():
+		if pathfinding.is_solid(v.cell):
+			_evacuate_villager(v)
+		elif v.state == VillagerData.State.IDLE or v.state == VillagerData.State.WANDERING:
+			v.retry_timer = 0.0
 
 
 func _on_building_event(building: BuildingInstance) -> void:
@@ -91,6 +107,13 @@ func _on_building_event(building: BuildingInstance) -> void:
 		return
 	for cell: Vector2i in building.get_occupied_cells():
 		pathfinding.update_cell(cell, world_map, building_manager)
+	for v: VillagerData in villagers.values():
+		if pathfinding.is_solid(v.cell):
+			_evacuate_villager(v)
+		elif _path_has_solid_cell(v.path):
+			v.clear_task()
+		elif v.state == VillagerData.State.IDLE or v.state == VillagerData.State.WANDERING:
+			v.retry_timer = 0.0
 
 
 func _on_village_stats_changed(housing_cap: int, _storage_cap: int) -> void:
@@ -106,8 +129,10 @@ func clear_all() -> void:
 	_sprites.clear()
 	villagers.clear()
 	_next_id = 1
+	_spawn_rr_index = 0
 	_arrival_timer = 0.0
-	queue_redraw()
+	_rng.seed = 2026
+	_refresh_badge_overlay()
 	var cap: int = building_manager.get_housing_capacity() if building_manager != null else 0
 	population_changed.emit(0, cap)
 	jobs_changed.emit(get_job_counts())
@@ -119,11 +144,13 @@ func spawn_starting_villagers() -> void:
 	pathfinding.rebuild(world_map, building_manager)
 	var spawn_cells: Array[Vector2i] = _get_keep_adjacent_cells()
 	if spawn_cells.is_empty():
-		spawn_cells.append(Vector2i(world_map.map_width / 2, world_map.map_height / 2))
+		var center := Vector2i(world_map.map_width / 2, world_map.map_height / 2)
+		spawn_cells.append(_find_nearest_walkable_cell(center))
 
-	for i: int in range(STARTING_JOBS.size()):
-		var cell: Vector2i = spawn_cells[i % spawn_cells.size()]
-		spawn_villager(STARTING_JOBS[i], cell)
+	for job: ValdornConstants.JobType in STARTING_JOBS:
+		var cell: Vector2i = spawn_cells[_spawn_rr_index % spawn_cells.size()]
+		_spawn_rr_index += 1
+		spawn_villager(job, cell)
 
 
 func spawn_villager(job: ValdornConstants.JobType, spawn_cell: Vector2i) -> VillagerData:
@@ -152,28 +179,50 @@ func adjust_job_count(job: ValdornConstants.JobType, delta: int) -> bool:
 	if not ASSIGNABLE_JOBS.has(job) or delta == 0:
 		return false
 
-	var target: VillagerData = null
-	if delta > 0:
-		for v: VillagerData in villagers.values():
-			if v.job == ValdornConstants.JobType.IDLE:
-				target = v
-				break
-		if target == null:
-			return false
-		target.job = job
-	else:
-		for v: VillagerData in villagers.values():
-			if v.job == job:
-				target = v
-				break
-		if target == null:
-			return false
-		target.job = ValdornConstants.JobType.IDLE
+	var changed: bool = false
+	var steps: int = absi(delta)
+	var source_job: ValdornConstants.JobType = ValdornConstants.JobType.IDLE if delta > 0 else job
+	var dest_job: ValdornConstants.JobType = job if delta > 0 else ValdornConstants.JobType.IDLE
 
-	target.clear_task()
-	_update_sprite(target)
+	for _i: int in range(steps):
+		var target: VillagerData = _pick_villager_for_job_change(source_job)
+		if target == null:
+			break
+		target.job = dest_job
+		target.clear_task()
+		_update_sprite(target)
+		changed = true
+
+	if not changed:
+		return false
 	jobs_changed.emit(get_job_counts())
 	return true
+
+
+func _pick_villager_for_job_change(source_job: ValdornConstants.JobType) -> VillagerData:
+	var best: VillagerData = null
+	var best_score: int = 9999
+	for v: VillagerData in villagers.values():
+		if v.job != source_job:
+			continue
+		var score: int = 0
+		if v.carry_amount > 0 and v.carry_type >= 0:
+			score += 10
+		match v.state:
+			VillagerData.State.IDLE:
+				score += 0
+			VillagerData.State.WANDERING:
+				score += 1
+			VillagerData.State.MOVING_TO_WORK:
+				score += 2
+			VillagerData.State.WORKING:
+				score += 3
+			VillagerData.State.MOVING_TO_STORAGE:
+				score += 4
+		if score < best_score:
+			best_score = score
+			best = v
+	return best
 
 
 func get_population() -> int:
@@ -219,7 +268,9 @@ func tick(delta: float) -> void:
 			_arrival_timer = 0.0
 			var spawn_cells: Array[Vector2i] = _get_keep_adjacent_cells()
 			if not spawn_cells.is_empty():
-				spawn_villager(ValdornConstants.JobType.IDLE, spawn_cells[0])
+				var cell: Vector2i = spawn_cells[_spawn_rr_index % spawn_cells.size()]
+				_spawn_rr_index += 1
+				spawn_villager(ValdornConstants.JobType.IDLE, cell)
 	else:
 		_arrival_timer = 0.0
 
@@ -227,10 +278,14 @@ func tick(delta: float) -> void:
 		_step_villager(v, delta)
 		_update_sprite(v)
 
-	queue_redraw()
+	_refresh_badge_overlay()
 
 
 func _step_villager(v: VillagerData, delta: float) -> void:
+	v.retry_timer = maxf(0.0, v.retry_timer - delta)
+	if pathfinding.is_solid(v.cell):
+		_evacuate_villager(v)
+
 	match v.state:
 		VillagerData.State.IDLE:
 			_handle_idle(v, delta)
@@ -246,11 +301,20 @@ func _step_villager(v: VillagerData, delta: float) -> void:
 
 func _handle_idle(v: VillagerData, delta: float) -> void:
 	if v.carry_amount > 0 and v.carry_type >= 0:
-		if _assign_storage_delivery(v):
-			return
-
-	if _try_assign_job_task(v):
+		if v.retry_timer <= 0.0:
+			if _assign_storage_delivery(v):
+				return
+			v.retry_timer = TASK_RETRY_COOLDOWN
+		v.idle_timer += delta
+		if v.idle_timer >= WANDER_IDLE_DELAY:
+			v.idle_timer = 0.0
+			_start_wander(v)
 		return
+
+	if v.retry_timer <= 0.0:
+		if _try_assign_job_task(v):
+			return
+		v.retry_timer = TASK_RETRY_COOLDOWN
 
 	v.idle_timer += delta
 	if v.idle_timer >= WANDER_IDLE_DELAY:
@@ -261,23 +325,7 @@ func _handle_idle(v: VillagerData, delta: float) -> void:
 func _try_assign_job_task(v: VillagerData) -> bool:
 	match v.job:
 		ValdornConstants.JobType.BUILDER:
-			var site: BuildingInstance = _find_nearest_unfinished(v.cell)
-			if site == null:
-				return false
-			var occ: Array[Vector2i] = site.get_occupied_cells()
-			v.target_building_id = site.id
-			if pathfinding.is_adjacent_to_any(v.cell, occ):
-				v.state = VillagerData.State.WORKING
-				v.work_timer = 0.0
-				return true
-			var route: Array[Vector2i] = pathfinding.find_path_to_adjacent(v.cell, occ)
-			if not route.is_empty():
-				v.path = route
-				v.state = VillagerData.State.MOVING_TO_WORK
-				return true
-			v.target_building_id = -1
-			return false
-
+			return _assign_builder_task(v)
 		ValdornConstants.JobType.WOODCUTTER:
 			return _assign_resource_task(v, ValdornConstants.TerrainType.FOREST)
 		ValdornConstants.JobType.MINER:
@@ -288,25 +336,51 @@ func _try_assign_job_task(v: VillagerData) -> bool:
 			return false
 
 
-func _assign_resource_task(v: VillagerData, terrain: ValdornConstants.TerrainType) -> bool:
-	var target: Vector2i = world_map.find_nearest_resource_cell(v.cell, terrain)
-	if target == Vector2i(-1, -1):
+func _assign_builder_task(v: VillagerData) -> bool:
+	var sites: Array[BuildingInstance] = building_manager.get_unfinished_buildings()
+	if sites.is_empty():
 		return false
-	v.target_cell = target
-	v.work_timer = 0.0
+	sites.sort_custom(func(a: BuildingInstance, b: BuildingInstance) -> bool:
+		return Vector2(a.origin - v.cell).length_squared() < Vector2(b.origin - v.cell).length_squared()
+	)
+	for site: BuildingInstance in sites:
+		var occ: Array[Vector2i] = site.get_occupied_cells()
+		if pathfinding.is_adjacent_to_any(v.cell, occ):
+			v.target_building_id = site.id
+			v.state = VillagerData.State.WORKING
+			v.work_timer = 0.0
+			return true
+		var route: Array[Vector2i] = pathfinding.find_path_to_adjacent(v.cell, occ)
+		if not route.is_empty():
+			v.target_building_id = site.id
+			v.path = route
+			v.state = VillagerData.State.MOVING_TO_WORK
+			v.work_timer = 0.0
+			return true
+	return false
 
-	var target_list: Array[Vector2i] = [target]
-	if pathfinding.is_adjacent_to_any(v.cell, target_list) or v.cell == target:
-		v.state = VillagerData.State.WORKING
-		return true
 
-	var route: Array[Vector2i] = pathfinding.find_path_to_adjacent(v.cell, target_list)
-	if not route.is_empty():
-		v.path = route
-		v.state = VillagerData.State.MOVING_TO_WORK
-		return true
-
-	v.target_cell = Vector2i(-1, -1)
+func _assign_resource_task(v: VillagerData, terrain: ValdornConstants.TerrainType) -> bool:
+	var candidates: Array[Vector2i] = world_map.find_nearest_resource_cells(
+		v.cell,
+		terrain,
+		MAX_TASK_CANDIDATES,
+		-1
+	)
+	for target: Vector2i in candidates:
+		var target_list: Array[Vector2i] = [target]
+		if pathfinding.is_adjacent_to_any(v.cell, target_list) or v.cell == target:
+			v.target_cell = target
+			v.work_timer = 0.0
+			v.state = VillagerData.State.WORKING
+			return true
+		var route: Array[Vector2i] = pathfinding.find_path_to_adjacent(v.cell, target_list)
+		if not route.is_empty():
+			v.target_cell = target
+			v.work_timer = 0.0
+			v.path = route
+			v.state = VillagerData.State.MOVING_TO_WORK
+			return true
 	return false
 
 
@@ -357,51 +431,92 @@ func _handle_working(v: VillagerData, delta: float) -> void:
 		v.work_timer = 0.0
 		v.target_cell = Vector2i(-1, -1)
 		if not _assign_storage_delivery(v):
-			# Deposit immediately as fallback if no pathable storage exists.
-			if game_state != null:
-				game_state.add_resource(v.carry_type as ValdornConstants.ResourceType, v.carry_amount)
-			v.carry_type = -1
-			v.carry_amount = 0
-			v.state = VillagerData.State.IDLE
+			# Keep carried goods in hand until storage becomes reachable or has free capacity.
+			v.clear_task()
+			v.retry_timer = TASK_RETRY_COOLDOWN
+
+
+func _get_free_storage_space() -> int:
+	if game_state == null or building_manager == null:
+		return 0
+	return maxi(0, building_manager.get_storage_capacity() - int(game_state.get_total_resources()))
 
 
 func _assign_storage_delivery(v: VillagerData) -> bool:
-	var storage: BuildingInstance = building_manager.get_nearest_building_of_types(
-		v.cell,
-		[ValdornConstants.BuildingType.KEEP, ValdornConstants.BuildingType.STORAGE],
-		true
-	)
-	if storage == null:
+	if v.carry_amount <= 0 or v.carry_type < 0:
 		return false
-	var occ: Array[Vector2i] = storage.get_occupied_cells()
-	v.target_building_id = storage.id
-	if pathfinding.is_adjacent_to_any(v.cell, occ):
-		_deposit_carried(v)
-		return true
-	var route: Array[Vector2i] = pathfinding.find_path_to_adjacent(v.cell, occ)
-	if not route.is_empty():
-		v.path = route
-		v.state = VillagerData.State.MOVING_TO_STORAGE
-		return true
+	if _get_free_storage_space() <= 0:
+		return false
+
+	var storages: Array[BuildingInstance] = building_manager.get_storage_buildings()
+	if storages.is_empty():
+		return false
+	storages.sort_custom(func(a: BuildingInstance, b: BuildingInstance) -> bool:
+		var center_a := Vector2(a.origin) + Vector2(a.footprint) * 0.5
+		var center_b := Vector2(b.origin) + Vector2(b.footprint) * 0.5
+		return (center_a - Vector2(v.cell)).length_squared() < (center_b - Vector2(v.cell)).length_squared()
+	)
+
+	for storage: BuildingInstance in storages:
+		var occ: Array[Vector2i] = storage.get_occupied_cells()
+		if pathfinding.is_adjacent_to_any(v.cell, occ):
+			v.target_building_id = storage.id
+			_deposit_carried(v)
+			return true
+		var route: Array[Vector2i] = pathfinding.find_path_to_adjacent(v.cell, occ)
+		if not route.is_empty():
+			v.target_building_id = storage.id
+			v.path = route
+			v.state = VillagerData.State.MOVING_TO_STORAGE
+			return true
+
 	return false
 
 
 func _handle_moving_to_storage(v: VillagerData, delta: float) -> void:
+	if not building_manager.buildings.has(v.target_building_id) or not building_manager.buildings[v.target_building_id].is_constructed:
+		v.clear_task()
+		if not _assign_storage_delivery(v):
+			v.retry_timer = TASK_RETRY_COOLDOWN
+		return
+
 	if _advance_along_path(v, delta):
-		_deposit_carried(v)
+		if not building_manager.buildings.has(v.target_building_id):
+			v.clear_task()
+			return
+		var target_storage: BuildingInstance = building_manager.buildings[v.target_building_id]
+		if pathfinding.is_adjacent_to_any(v.cell, target_storage.get_occupied_cells()):
+			_deposit_carried(v)
+		else:
+			v.clear_task()
 
 
 func _deposit_carried(v: VillagerData) -> void:
 	if game_state != null and v.carry_amount > 0 and v.carry_type >= 0:
-		game_state.add_resource(v.carry_type as ValdornConstants.ResourceType, v.carry_amount)
-	v.carry_type = -1
-	v.carry_amount = 0
-	v.clear_task()
+		var cap: int = building_manager.get_storage_capacity() if building_manager != null else 0
+		var accepted: int = int(game_state.add_resource_capped(v.carry_type as ValdornConstants.ResourceType, v.carry_amount, cap))
+		v.carry_amount -= accepted
+
+	if v.carry_amount <= 0:
+		v.carry_type = -1
+		v.carry_amount = 0
+		v.clear_task()
+	else:
+		v.clear_task()
+		v.retry_timer = TASK_RETRY_COOLDOWN
 
 
 func _handle_wandering(v: VillagerData, delta: float) -> void:
-	if v.job != ValdornConstants.JobType.IDLE and _try_assign_job_task(v):
-		return
+	if v.carry_amount > 0 and v.carry_type >= 0:
+		if v.retry_timer <= 0.0:
+			if _assign_storage_delivery(v):
+				return
+			v.retry_timer = TASK_RETRY_COOLDOWN
+	elif v.job != ValdornConstants.JobType.IDLE and v.retry_timer <= 0.0:
+		if _try_assign_job_task(v):
+			return
+		v.retry_timer = TASK_RETRY_COOLDOWN
+
 	if _advance_along_path(v, delta):
 		v.clear_task()
 
@@ -424,15 +539,57 @@ func _start_wander(v: VillagerData) -> void:
 			return
 
 
+func _path_has_solid_cell(path: Array[Vector2i]) -> bool:
+	for step_cell: Vector2i in path:
+		if pathfinding.is_solid(step_cell):
+			return true
+	return false
+
+
+func _find_nearest_walkable_cell(origin: Vector2i) -> Vector2i:
+	if not pathfinding.is_solid(origin):
+		return origin
+	var max_radius: int = maxi(world_map.map_width, world_map.map_height)
+	for radius: int in range(1, max_radius + 1):
+		var best_cell := Vector2i(-1, -1)
+		var best_dist_sq: int = 999999
+		for dy: int in range(-radius, radius + 1):
+			for dx: int in range(-radius, radius + 1):
+				if abs(dx) != radius and abs(dy) != radius:
+					continue
+				var candidate := origin + Vector2i(dx, dy)
+				if pathfinding.is_solid(candidate):
+					continue
+				var d_sq: int = dx * dx + dy * dy
+				if d_sq < best_dist_sq:
+					best_dist_sq = d_sq
+					best_cell = candidate
+		if best_cell != Vector2i(-1, -1):
+			return best_cell
+	return origin
+
+
+func _evacuate_villager(v: VillagerData) -> void:
+	var dest: Vector2i = _find_nearest_walkable_cell(v.cell)
+	v.cell = dest
+	v.position = world_map.cell_to_world_center(dest)
+	v.clear_task()
+	_update_sprite(v)
+
+
 func _advance_along_path(v: VillagerData, delta: float) -> bool:
 	if v.path.is_empty():
 		return true
-	var speed: float = BASE_WALK_SPEED * pathfinding.get_move_speed_multiplier(v.cell, building_manager)
+	var speed_mult: float = pathfinding.get_move_speed_multiplier(v.cell, building_manager)
+	var speed: float = BASE_WALK_SPEED * speed_mult
 	var remaining_move: float = speed * delta
-	v.anim_time += delta * 7.5 * pathfinding.get_move_speed_multiplier(v.cell, building_manager)
+	v.anim_time += delta * 7.5 * speed_mult
 
 	while remaining_move > 0.0 and not v.path.is_empty():
 		var next_cell: Vector2i = v.path[0]
+		if pathfinding.is_solid(next_cell):
+			v.clear_task()
+			return false
 		var target_pos: Vector2 = world_map.cell_to_world_center(next_cell)
 		var to_target: Vector2 = target_pos - v.position
 		var dist: float = to_target.length()
@@ -464,17 +621,6 @@ func _has_matching_workplace(job: ValdornConstants.JobType) -> bool:
 			return false
 
 
-func _find_nearest_unfinished(from_cell: Vector2i) -> BuildingInstance:
-	var best: BuildingInstance = null
-	var best_dist_sq: float = INF
-	for b: BuildingInstance in building_manager.get_unfinished_buildings():
-		var d_sq: float = Vector2(b.origin - from_cell).length_squared()
-		if d_sq < best_dist_sq:
-			best_dist_sq = d_sq
-			best = b
-	return best
-
-
 func _get_keep_adjacent_cells() -> Array[Vector2i]:
 	var cells: Array[Vector2i] = []
 	var keep: BuildingInstance = building_manager.get_nearest_building_of_types(
@@ -485,15 +631,44 @@ func _get_keep_adjacent_cells() -> Array[Vector2i]:
 	if keep == null:
 		return cells
 	var seen: Dictionary[Vector2i, bool] = {}
-	var offsets: Array[Vector2i] = [
+
+	# Pass 1: orthogonal neighbors around Keep footprint.
+	var ortho_offsets: Array[Vector2i] = [
 		Vector2i(0, 1), Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, -1),
 	]
 	for occ: Vector2i in keep.get_occupied_cells():
-		for offset: Vector2i in offsets:
+		for offset: Vector2i in ortho_offsets:
 			var n: Vector2i = occ + offset
-			if not seen.has(n) and building_manager.is_cell_walkable(n):
+			if not seen.has(n) and not pathfinding.is_solid(n):
 				seen[n] = true
 				cells.append(n)
+	if not cells.is_empty():
+		return cells
+
+	# Pass 2: diagonal neighbors around Keep footprint.
+	for occ: Vector2i in keep.get_occupied_cells():
+		for offset: Vector2i in PathfindingGrid.NEIGHBORS_8:
+			var n: Vector2i = occ + offset
+			if not seen.has(n) and not pathfinding.is_solid(n):
+				seen[n] = true
+				cells.append(n)
+	if not cells.is_empty():
+		return cells
+
+	# Pass 3: outer expanding rings if every adjacent tile is blocked.
+	var anchor: Vector2i = keep.origin + Vector2i(1, 1)
+	for radius: int in range(2, 13):
+		for dy: int in range(-radius, radius + 1):
+			for dx: int in range(-radius, radius + 1):
+				if abs(dx) != radius and abs(dy) != radius:
+					continue
+				var n: Vector2i = anchor + Vector2i(dx, dy)
+				if not seen.has(n) and not pathfinding.is_solid(n):
+					seen[n] = true
+					cells.append(n)
+		if not cells.is_empty():
+			return cells
+
 	return cells
 
 
@@ -538,8 +713,13 @@ func _update_sprite(v: VillagerData) -> void:
 		atlas_tex.region = target_region
 
 
-func _draw() -> void:
-	# Tiny crisp carried-resource indicator badge above hauling villagers.
+func _refresh_badge_overlay() -> void:
+	if _badge_overlay != null:
+		_badge_overlay.queue_redraw()
+
+
+func _draw_carry_badges() -> void:
+	# Crisp carried-resource indicator badge rendered above villager sprites.
 	for v: VillagerData in villagers.values():
 		if v.carry_amount <= 0 or v.carry_type < 0:
 			continue
@@ -552,5 +732,5 @@ func _draw() -> void:
 			ValdornConstants.ResourceType.BERRIES:
 				badge_color = Color(0.88, 0.24, 0.28, 1.0)
 		var p: Vector2 = v.position.round() + Vector2(-2.0, -11.0)
-		draw_rect(Rect2(p - Vector2(1.0, 1.0), Vector2(6.0, 5.0)), Color(0.13, 0.11, 0.16, 0.92), true)
-		draw_rect(Rect2(p, Vector2(4.0, 3.0)), badge_color, true)
+		_badge_overlay.draw_rect(Rect2(p - Vector2(1.0, 1.0), Vector2(6.0, 5.0)), Color(0.13, 0.11, 0.16, 0.92), true)
+		_badge_overlay.draw_rect(Rect2(p, Vector2(4.0, 3.0)), badge_color, true)

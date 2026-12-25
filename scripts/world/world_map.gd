@@ -356,29 +356,40 @@ func harvest_resource(cell: Vector2i, amount: int) -> Dictionary:
 	}
 
 
+func find_nearest_resource_cells(
+	from_cell: Vector2i,
+	terrain_type: ValdornConstants.TerrainType,
+	max_candidates: int = 8,
+	max_radius: int = -1
+) -> Array[Vector2i]:
+	var matches: Array[Vector2i] = []
+	for cell_var: Variant in resource_grid.keys():
+		var cell: Vector2i = cell_var
+		if terrain_grid.get(cell, ValdornConstants.TerrainType.GRASS) != terrain_type:
+			continue
+		if max_radius >= 0:
+			if abs(cell.x - from_cell.x) > max_radius or abs(cell.y - from_cell.y) > max_radius:
+				continue
+		matches.append(cell)
+
+	matches.sort_custom(func(a: Vector2i, b: Vector2i) -> bool:
+		return Vector2(a - from_cell).length_squared() < Vector2(b - from_cell).length_squared()
+	)
+
+	if max_candidates > 0 and matches.size() > max_candidates:
+		matches.resize(max_candidates)
+	return matches
+
+
 func find_nearest_resource_cell(
 	from_cell: Vector2i,
 	terrain_type: ValdornConstants.TerrainType,
 	max_radius: int = 36
 ) -> Vector2i:
-	var best_cell := Vector2i(-1, -1)
-	var best_dist_sq: float = INF
-	var min_x: int = maxi(0, from_cell.x - max_radius)
-	var max_x: int = mini(map_width - 1, from_cell.x + max_radius)
-	var min_y: int = maxi(0, from_cell.y - max_radius)
-	var max_y: int = mini(map_height - 1, from_cell.y + max_radius)
-	for y: int in range(min_y, max_y + 1):
-		for x: int in range(min_x, max_x + 1):
-			var cell := Vector2i(x, y)
-			if not resource_grid.has(cell):
-				continue
-			if terrain_grid.get(cell, ValdornConstants.TerrainType.GRASS) != terrain_type:
-				continue
-			var d_sq: float = Vector2(cell - from_cell).length_squared()
-			if d_sq < best_dist_sq:
-				best_dist_sq = d_sq
-				best_cell = cell
-	return best_cell
+	var cells: Array[Vector2i] = find_nearest_resource_cells(from_cell, terrain_type, 1, max_radius)
+	if cells.is_empty():
+		return Vector2i(-1, -1)
+	return cells[0]
 
 
 func is_walkable(cell: Vector2i) -> bool:

@@ -73,10 +73,11 @@ func _run_capture() -> void:
 		_try_place(bm, ValdornConstants.BuildingType.PATH, k + Vector2i(-1, 1), true)
 		_try_place(bm, ValdornConstants.BuildingType.PATH, k + Vector2i(2, 1), true)
 
-		# Step simulation a few seconds so villagers head to work and the builder starts constructing.
+		# Step simulation a couple of seconds so villagers head to work and the builder starts constructing
+		# without clipping the Gatherer behind TopBar.
 		if gs != null:
 			gs.set_time_scale(1.0)
-		for _s: int in range(18):
+		for _s: int in range(12):
 			vm.tick(0.2)
 		if site != null and site.work_done <= 0.0:
 			bm.advance_construction(site.id, 14.0)

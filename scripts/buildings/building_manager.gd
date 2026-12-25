@@ -23,11 +23,12 @@ var _progress_overlay: Node2D
 func _ready() -> void:
 	# Keep manager at z_index 0 so child sprites use absolute world layer z-indices directly.
 	z_index = 0
-	_progress_overlay = Node2D.new()
-	_progress_overlay.name = "ProgressOverlay"
-	_progress_overlay.z_index = ValdornConstants.Z_VILLAGERS + 1
-	_progress_overlay.draw.connect(_draw_progress_bars)
-	add_child(_progress_overlay)
+	if _progress_overlay == null:
+		_progress_overlay = Node2D.new()
+		_progress_overlay.name = "ProgressOverlay"
+		_progress_overlay.z_index = ValdornConstants.Z_VILLAGERS + 1
+		_progress_overlay.draw.connect(_draw_progress_bars)
+		add_child(_progress_overlay)
 
 
 func _get_state() -> Node:

@@ -91,3 +91,35 @@ func test_update_cell_unblocks_depleted_stone_deposit() -> void:
 	assert_true(bool(harvested.get("depleted", false)))
 	_grid.update_cell(stone_cell, _world, _buildings)
 	assert_false(_grid.is_solid(stone_cell), "Depleted stone deposit should become walkable")
+
+
+func test_astar_prefers_stone_path_over_rough_terrain() -> void:
+	var center := Vector2i(_world.map_width / 2, _world.map_height / 2)
+	var start: Vector2i = center + Vector2i(-3, 0)
+	var dest: Vector2i = center + Vector2i(3, 0)
+
+	# Clear corridor on two parallel rows: row 0 = rough forest, row 1 = stone path.
+	for dx: int in range(-3, 4):
+		var c0 := center + Vector2i(dx, 0)
+		var c1 := center + Vector2i(dx, 1)
+		_world.terrain_grid[c0] = ValdornConstants.TerrainType.GRASS
+		_world.resource_grid.erase(c0)
+		_world.terrain_grid[c1] = ValdornConstants.TerrainType.GRASS
+		_world.resource_grid.erase(c1)
+
+	for dx: int in range(-2, 3):
+		var rough := center + Vector2i(dx, 0)
+		_world.terrain_grid[rough] = ValdornConstants.TerrainType.FOREST
+		var road := center + Vector2i(dx, 1)
+		_buildings.place_building(ValdornConstants.BuildingType.PATH, road, true, true)
+
+	_grid.rebuild(_world, _buildings)
+	var route: Array[Vector2i] = _grid.find_path(start, dest)
+	assert_gt(float(route.size()), 0.0, "Should find a route around/across the corridor")
+
+	var used_path_tiles: int = 0
+	for step: Vector2i in route:
+		var b: BuildingInstance = _buildings.get_building_at(step)
+		if b != null and b.type == ValdornConstants.BuildingType.PATH:
+			used_path_tiles += 1
+	assert_gt(float(used_path_tiles), 0.0, "A* should prefer low-weight PATH tiles over rough forest")

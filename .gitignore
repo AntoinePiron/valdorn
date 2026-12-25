@@ -12,3 +12,6 @@ Thumbs.db
 __pycache__/
 *.pyc
 .venv/
+
+# Temporary CI / local screenshots (curated PR previews live in docs/screenshots/)
+/screenshots/

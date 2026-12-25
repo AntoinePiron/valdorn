@@ -1,14 +1,17 @@
 extends Node2D
 
-## Main root scene controller for Valdorn (M1).
+## Main root scene controller for Valdorn (M2).
 
 @onready var world_map: WorldMap = $WorldMap
+@onready var building_manager: BuildingManager = $BuildingManager
 @onready var tile_cursor: TileCursor = $TileCursor
 @onready var world_camera: WorldCamera = $WorldCamera
 
 @onready var top_panel: PanelContainer = $HUD/TopBar
 @onready var bottom_left_panel: PanelContainer = $HUD/BottomLeftBar
 @onready var bottom_right_panel: PanelContainer = $HUD/BottomRightBar
+@onready var build_bar_panel: PanelContainer = $HUD/BuildBar
+@onready var build_buttons_box: HBoxContainer = $HUD/BuildBar/Margin/ButtonsHBox
 
 @onready var status_label: Label = $HUD/TopBar/Margin/HBox/LeftGroup/StatusLabel
 @onready var new_map_button: Button = $HUD/TopBar/Margin/HBox/LeftGroup/NewMapButton
@@ -16,31 +19,67 @@ extends Node2D
 @onready var tile_info_label: Label = $HUD/BottomLeftBar/Margin/HBox/TileInfoLabel
 @onready var zoom_label: Label = $HUD/BottomLeftBar/Margin/HBox/ZoomLabel
 
+var _build_buttons: Dictionary = {}
+var _demolish_button: Button
+var _cancel_button: Button
+var _btn_style_normal: StyleBoxFlat
+var _btn_style_active: StyleBoxFlat
+var _btn_style_hover: StyleBoxFlat
+var _btn_style_danger: StyleBoxFlat
+var _housing_cap: int = 0
+var _storage_cap: int = 0
+
 
 func _ready() -> void:
 	_configure_initial_window()
 	_apply_hud_theme()
+	_populate_build_toolbar()
 
+	building_manager.world_map = world_map
+	building_manager.game_state = GameState
 	tile_cursor.world_map = world_map
-	world_camera.configure_bounds(world_map.get_world_pixel_size())
-	world_camera.center_on(world_map.get_world_center())
+	tile_cursor.building_manager = building_manager
 
 	GameState.resources_changed.connect(_on_resources_changed)
 	GameState.day_changed.connect(_on_day_changed)
 	GameState.speed_changed.connect(_on_speed_changed)
 	world_map.world_generated.connect(_on_world_generated)
+	building_manager.village_stats_changed.connect(_on_village_stats_changed)
+	building_manager.building_placed.connect(_on_building_changed)
+	building_manager.building_completed.connect(_on_building_changed)
+	building_manager.building_removed.connect(_on_building_changed)
 	world_camera.zoom_changed.connect(_on_zoom_changed)
 	tile_cursor.hovered_cell_changed.connect(_on_hovered_cell_changed)
+	tile_cursor.placement_feedback_changed.connect(_on_placement_feedback_changed)
 	new_map_button.pressed.connect(_on_new_map_pressed)
 
+	_setup_starting_village()
 	_refresh_status()
 	_refresh_resources()
 	_refresh_zoom(world_camera.get_zoom_level())
-	_refresh_tile_info(Vector2i(-1, -1), false)
+	_refresh_build_toolbar_state()
+	_refresh_inspector()
+
+
+func _setup_starting_village() -> void:
+	tile_cursor.clear_mode()
+	building_manager.clear_all()
+	var keep: BuildingInstance = building_manager.place_initial_keep()
+	world_camera.configure_bounds(world_map.get_world_pixel_size())
+	if keep != null:
+		var center_pos := Vector2(
+			float(keep.origin.x * ValdornConstants.TILE_SIZE + keep.footprint.x * ValdornConstants.TILE_SIZE / 2),
+			float(keep.origin.y * ValdornConstants.TILE_SIZE + keep.footprint.y * ValdornConstants.TILE_SIZE / 2)
+		)
+		world_camera.center_on(center_pos)
+	else:
+		world_camera.center_on(world_map.get_world_center())
 
 
 func _configure_initial_window() -> void:
 	if DisplayServer.get_name() == "headless":
+		return
+	if OS.get_environment("VALDORN_FIXED_WINDOW") == "1":
 		return
 	var screen_index: int = DisplayServer.window_get_current_screen()
 	var usable: Rect2i = DisplayServer.screen_get_usable_rect(screen_index)
@@ -53,13 +92,72 @@ func _configure_initial_window() -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventMouseButton:
+		var mb: InputEventMouseButton = event
+		var over_ui: bool = get_viewport().gui_get_hovered_control() != null
+		if mb.button_index == MOUSE_BUTTON_LEFT and mb.pressed and not over_ui:
+			_handle_left_click()
+			return
+
 	if event is InputEventKey:
 		var key_ev: InputEventKey = event
-		if key_ev.pressed and not key_ev.echo:
-			if key_ev.keycode == KEY_R:
+		if not key_ev.pressed or key_ev.echo:
+			return
+		# Ignore OS/editor modifier chords such as Cmd+R / Ctrl+R.
+		if key_ev.ctrl_pressed or key_ev.meta_pressed or key_ev.alt_pressed:
+			return
+
+		# Top-row 1..7 via physical_keycode (works without Shift on AZERTY) + numpad KP_1..KP_7.
+		var build_idx: int = -1
+		if key_ev.physical_keycode >= KEY_1 and key_ev.physical_keycode <= KEY_7:
+			build_idx = key_ev.physical_keycode - KEY_1
+		elif key_ev.keycode >= KEY_KP_1 and key_ev.keycode <= KEY_KP_7:
+			build_idx = key_ev.keycode - KEY_KP_1
+
+		if build_idx >= 0:
+			var menu_types: Array[ValdornConstants.BuildingType] = BuildingCatalog.get_build_menu_types()
+			if build_idx < menu_types.size():
+				_toggle_build_type(menu_types[build_idx])
+			return
+
+		match key_ev.keycode:
+			KEY_R:
 				_regenerate_random_map()
-			elif key_ev.keycode == KEY_F:
+			KEY_F:
 				_toggle_fullscreen()
+			KEY_ESCAPE:
+				tile_cursor.clear_mode()
+				_refresh_build_toolbar_state()
+			KEY_X:
+				_toggle_demolish_mode()
+
+
+func _handle_left_click() -> void:
+	if not tile_cursor.is_hovering:
+		return
+	if tile_cursor.is_in_build_mode():
+		var b_type: ValdornConstants.BuildingType = tile_cursor.selected_building_type as ValdornConstants.BuildingType
+		var placed: BuildingInstance = building_manager.place_building(b_type, tile_cursor.hovered_cell)
+		if placed != null:
+			tile_cursor.refresh_preview()
+			_refresh_build_toolbar_state()
+	elif tile_cursor.demolish_mode:
+		if building_manager.remove_building(tile_cursor.hovered_cell):
+			tile_cursor.refresh_preview()
+			_refresh_build_toolbar_state()
+
+
+func _toggle_build_type(b_type: ValdornConstants.BuildingType) -> void:
+	if tile_cursor.selected_building_type == int(b_type):
+		tile_cursor.clear_mode()
+	else:
+		tile_cursor.set_build_mode(int(b_type))
+	_refresh_build_toolbar_state()
+
+
+func _toggle_demolish_mode() -> void:
+	tile_cursor.set_demolish_mode(not tile_cursor.demolish_mode)
+	_refresh_build_toolbar_state()
 
 
 func _toggle_fullscreen() -> void:
@@ -74,7 +172,7 @@ func _toggle_fullscreen() -> void:
 
 func _apply_hud_theme() -> void:
 	var panel_style := StyleBoxFlat.new()
-	panel_style.bg_color = Color(0.13, 0.11, 0.13, 0.88)
+	panel_style.bg_color = Color(0.13, 0.11, 0.13, 0.90)
 	panel_style.border_color = Color(0.68, 0.54, 0.30, 0.92)
 	panel_style.set_border_width_all(1)
 	panel_style.set_corner_radius_all(4)
@@ -82,23 +180,111 @@ func _apply_hud_theme() -> void:
 	top_panel.add_theme_stylebox_override("panel", panel_style)
 	bottom_left_panel.add_theme_stylebox_override("panel", panel_style)
 	bottom_right_panel.add_theme_stylebox_override("panel", panel_style)
+	build_bar_panel.add_theme_stylebox_override("panel", panel_style)
 
-	var btn_normal := StyleBoxFlat.new()
-	btn_normal.bg_color = Color(0.28, 0.21, 0.15, 0.96)
-	btn_normal.border_color = Color(0.92, 0.76, 0.38, 0.92)
-	btn_normal.set_border_width_all(1)
-	btn_normal.set_corner_radius_all(3)
-	btn_normal.content_margin_left = 10
-	btn_normal.content_margin_right = 10
-	btn_normal.content_margin_top = 4
-	btn_normal.content_margin_bottom = 4
+	_btn_style_normal = StyleBoxFlat.new()
+	_btn_style_normal.bg_color = Color(0.24, 0.19, 0.15, 0.95)
+	_btn_style_normal.border_color = Color(0.64, 0.52, 0.32, 0.85)
+	_btn_style_normal.set_border_width_all(1)
+	_btn_style_normal.set_corner_radius_all(3)
+	_btn_style_normal.content_margin_left = 8
+	_btn_style_normal.content_margin_right = 8
+	_btn_style_normal.content_margin_top = 4
+	_btn_style_normal.content_margin_bottom = 4
 
-	var btn_hover := btn_normal.duplicate() as StyleBoxFlat
-	btn_hover.bg_color = Color(0.38, 0.29, 0.20, 0.98)
+	_btn_style_hover = _btn_style_normal.duplicate() as StyleBoxFlat
+	_btn_style_hover.bg_color = Color(0.35, 0.27, 0.19, 0.98)
+	_btn_style_hover.border_color = Color(0.92, 0.76, 0.38, 0.95)
 
-	new_map_button.add_theme_stylebox_override("normal", btn_normal)
-	new_map_button.add_theme_stylebox_override("hover", btn_hover)
-	new_map_button.add_theme_stylebox_override("pressed", btn_hover)
+	_btn_style_active = _btn_style_normal.duplicate() as StyleBoxFlat
+	_btn_style_active.bg_color = Color(0.46, 0.35, 0.18, 0.98)
+	_btn_style_active.border_color = Color(0.98, 0.84, 0.42, 1.0)
+	_btn_style_active.set_border_width_all(2)
+
+	_btn_style_danger = _btn_style_normal.duplicate() as StyleBoxFlat
+	_btn_style_danger.bg_color = Color(0.46, 0.18, 0.18, 0.98)
+	_btn_style_danger.border_color = Color(0.96, 0.40, 0.36, 1.0)
+	_btn_style_danger.set_border_width_all(2)
+
+	new_map_button.add_theme_stylebox_override("normal", _btn_style_normal)
+	new_map_button.add_theme_stylebox_override("hover", _btn_style_hover)
+	new_map_button.add_theme_stylebox_override("pressed", _btn_style_hover)
+
+
+func _populate_build_toolbar() -> void:
+	for b_type: ValdornConstants.BuildingType in BuildingCatalog.get_build_menu_types():
+		var def: Dictionary = BuildingCatalog.get_definition(b_type)
+		var fp: Vector2i = def["footprint"]
+		var instant_tag: String = " · Instant" if float(def["work_required"]) <= 0.0 else ""
+		var btn := Button.new()
+		btn.focus_mode = Control.FOCUS_NONE
+		btn.text = "[%s] %s" % [str(def["hotkey"]), str(def["name"])]
+		btn.tooltip_text = "%s (%d×%d%s)\n%s\nCost: %s" % [
+			str(def["name"]),
+			fp.x,
+			fp.y,
+			instant_tag,
+			str(def["description"]),
+			BuildingCatalog.format_cost(def["cost"]),
+		]
+		btn.add_theme_font_size_override("font_size", 12)
+		btn.add_theme_color_override("font_color", Color(0.96, 0.92, 0.82, 1.0))
+		btn.pressed.connect(_toggle_build_type.bind(b_type))
+		build_buttons_box.add_child(btn)
+		_build_buttons[b_type] = btn
+
+	var sep := VSeparator.new()
+	build_buttons_box.add_child(sep)
+
+	_demolish_button = Button.new()
+	_demolish_button.focus_mode = Control.FOCUS_NONE
+	_demolish_button.text = "[X] Demolish"
+	_demolish_button.tooltip_text = "Remove a building (50% refund; 100% for untouched sites)"
+	_demolish_button.add_theme_font_size_override("font_size", 12)
+	_demolish_button.add_theme_color_override("font_color", Color(0.98, 0.72, 0.68, 1.0))
+	_demolish_button.pressed.connect(_toggle_demolish_mode)
+	build_buttons_box.add_child(_demolish_button)
+
+	_cancel_button = Button.new()
+	_cancel_button.focus_mode = Control.FOCUS_NONE
+	_cancel_button.text = "[Esc]"
+	_cancel_button.tooltip_text = "Return to inspect mode"
+	_cancel_button.add_theme_font_size_override("font_size", 12)
+	_cancel_button.add_theme_color_override("font_color", Color(0.86, 0.82, 0.74, 1.0))
+	_cancel_button.pressed.connect(func() -> void:
+		tile_cursor.clear_mode()
+		_refresh_build_toolbar_state()
+	)
+	build_buttons_box.add_child(_cancel_button)
+
+
+func _refresh_build_toolbar_state() -> void:
+	for b_type_var: Variant in _build_buttons.keys():
+		var b_type: ValdornConstants.BuildingType = b_type_var
+		var btn: Button = _build_buttons[b_type]
+		var def: Dictionary = BuildingCatalog.get_definition(b_type)
+		var affordable: bool = GameState.can_afford(def["cost"])
+		var active: bool = tile_cursor.selected_building_type == int(b_type)
+		var style: StyleBoxFlat = _btn_style_active if active else _btn_style_normal
+		btn.add_theme_stylebox_override("normal", style)
+		btn.add_theme_stylebox_override("hover", style if active else _btn_style_hover)
+		btn.add_theme_stylebox_override("pressed", style)
+		btn.modulate = Color(1.0, 1.0, 1.0, 1.0) if (affordable or active) else Color(0.68, 0.64, 0.62, 0.88)
+
+	if _demolish_button != null:
+		var d_style: StyleBoxFlat = _btn_style_danger if tile_cursor.demolish_mode else _btn_style_normal
+		_demolish_button.add_theme_stylebox_override("normal", d_style)
+		_demolish_button.add_theme_stylebox_override("hover", d_style if tile_cursor.demolish_mode else _btn_style_hover)
+		_demolish_button.add_theme_stylebox_override("pressed", d_style)
+
+	if _cancel_button != null:
+		var in_tool_mode: bool = tile_cursor.is_in_build_mode() or tile_cursor.demolish_mode
+		_cancel_button.add_theme_stylebox_override("normal", _btn_style_normal)
+		_cancel_button.add_theme_stylebox_override("hover", _btn_style_hover)
+		_cancel_button.add_theme_stylebox_override("pressed", _btn_style_hover)
+		# Keep visible to prevent horizontal layout jitter in the centered HBoxContainer.
+		_cancel_button.disabled = not in_tool_mode
+		_cancel_button.modulate = Color(1.0, 1.0, 1.0, 1.0) if in_tool_mode else Color(0.60, 0.56, 0.52, 0.55)
 
 
 func _on_new_map_pressed() -> void:
@@ -106,19 +292,34 @@ func _on_new_map_pressed() -> void:
 
 
 func _regenerate_random_map() -> void:
+	GameState.reset_state()
 	var new_seed: int = int(randi() % 99999) + 1
 	world_map.generate_world(new_seed)
-	world_camera.configure_bounds(world_map.get_world_pixel_size())
-	world_camera.center_on(world_map.get_world_center())
+	_setup_starting_village()
+	_refresh_status()
+	_refresh_resources()
+	_refresh_build_toolbar_state()
+	_refresh_inspector()
 
 
 func _on_world_generated(_seed_value: int) -> void:
 	_refresh_status()
-	_refresh_tile_info(tile_cursor.hovered_cell, tile_cursor.is_hovering)
+
+
+func _on_village_stats_changed(housing_cap: int, storage_cap: int) -> void:
+	_housing_cap = housing_cap
+	_storage_cap = storage_cap
+	_refresh_status()
+
+
+func _on_building_changed(_building: BuildingInstance) -> void:
+	tile_cursor.refresh_preview()
 
 
 func _on_resources_changed(_resources: Dictionary) -> void:
 	_refresh_resources()
+	_refresh_build_toolbar_state()
+	tile_cursor.refresh_preview()
 
 
 func _on_day_changed(_day: int, _season: int, _year: int) -> void:
@@ -133,17 +334,23 @@ func _on_zoom_changed(zoom_level: float) -> void:
 	_refresh_zoom(zoom_level)
 
 
-func _on_hovered_cell_changed(cell: Vector2i, in_bounds: bool) -> void:
-	_refresh_tile_info(cell, in_bounds)
+func _on_hovered_cell_changed(_cell: Vector2i, _in_bounds: bool) -> void:
+	_refresh_inspector()
+
+
+func _on_placement_feedback_changed(_cell: Vector2i, _in_bounds: bool, _valid: bool, _reason: String) -> void:
+	_refresh_inspector()
 
 
 func _refresh_status() -> void:
 	var season_name: String = ValdornConstants.SEASON_NAMES.get(GameState.season, "?")
-	status_label.text = "Y%d · %s D%d  |  Seed: %d" % [
+	status_label.text = "Y%d · %s D%d  |  Seed: %d  |  Housing: 0/%d  |  Cap: %d" % [
 		GameState.year,
 		season_name,
 		GameState.day,
 		world_map.map_seed,
+		_housing_cap,
+		_storage_cap,
 	]
 
 
@@ -166,9 +373,53 @@ func _refresh_zoom(zoom_level: float) -> void:
 	zoom_label.text = "%.1f×" % zoom_level
 
 
-func _refresh_tile_info(cell: Vector2i, in_bounds: bool) -> void:
-	if not in_bounds:
+func _refresh_inspector() -> void:
+	if tile_cursor.is_in_build_mode():
+		var b_type: ValdornConstants.BuildingType = tile_cursor.selected_building_type as ValdornConstants.BuildingType
+		var def: Dictionary = BuildingCatalog.get_definition(b_type)
+		if def.is_empty():
+			return
+		var fp: Vector2i = def["footprint"]
+		var cost_text: String = BuildingCatalog.format_cost(def["cost"])
+		if not tile_cursor.is_hovering:
+			tile_info_label.text = "Build %s (%d×%d) · %s" % [str(def["name"]), fp.x, fp.y, cost_text]
+		elif tile_cursor.last_placement_valid:
+			tile_info_label.text = "Place %s · %s · OK" % [str(def["name"]), cost_text]
+		else:
+			tile_info_label.text = "%s · %s" % [str(def["name"]), tile_cursor.last_placement_reason]
+		return
+
+	if tile_cursor.demolish_mode:
+		if not tile_cursor.is_hovering:
+			tile_info_label.text = "Demolish: click a building"
+		else:
+			var target: BuildingInstance = building_manager.get_building_at(tile_cursor.hovered_cell)
+			if target != null and tile_cursor.last_placement_valid:
+				var name_str: String = str(BuildingCatalog.get_definition(target.type)["name"])
+				var refunds: Dictionary = BuildingCatalog.compute_instance_refund(target)
+				if refunds.is_empty():
+					tile_info_label.text = "Demolish %s (No refund)" % name_str
+				elif not target.is_constructed and target.work_done <= 0.0:
+					tile_info_label.text = "Cancel %s (Full refund: +%s)" % [name_str, BuildingCatalog.format_cost(refunds)]
+				else:
+					tile_info_label.text = "Demolish %s (+%s)" % [name_str, BuildingCatalog.format_cost(refunds)]
+			else:
+				tile_info_label.text = "Demolish: %s" % tile_cursor.last_placement_reason
+		return
+
+	if not tile_cursor.is_hovering:
 		tile_info_label.text = "Hover a tile to inspect"
+		return
+
+	var cell: Vector2i = tile_cursor.hovered_cell
+	var existing: BuildingInstance = building_manager.get_building_at(cell)
+	if existing != null:
+		var b_name: String = str(BuildingCatalog.get_definition(existing.type)["name"])
+		if existing.is_constructed:
+			tile_info_label.text = "(%d, %d) · %s (Built)" % [cell.x, cell.y, b_name]
+		else:
+			var pct: int = int(round(existing.get_progress_ratio() * 100.0))
+			tile_info_label.text = "(%d, %d) · %s (Site %d%%)" % [cell.x, cell.y, b_name, pct]
 		return
 
 	var terrain: ValdornConstants.TerrainType = world_map.get_terrain(cell)

@@ -1,17 +1,22 @@
 extends Node2D
 
-## Main root scene controller for Valdorn (M2).
+## Main root scene controller for Valdorn (M3).
 
 @onready var world_map: WorldMap = $WorldMap
 @onready var building_manager: BuildingManager = $BuildingManager
+@onready var villager_manager: VillagerManager = $VillagerManager
 @onready var tile_cursor: TileCursor = $TileCursor
 @onready var world_camera: WorldCamera = $WorldCamera
 
 @onready var top_panel: PanelContainer = $HUD/TopBar
+@onready var jobs_panel: PanelContainer = $HUD/JobsPanel
 @onready var bottom_left_panel: PanelContainer = $HUD/BottomLeftBar
 @onready var bottom_right_panel: PanelContainer = $HUD/BottomRightBar
 @onready var build_bar_panel: PanelContainer = $HUD/BuildBar
 @onready var build_buttons_box: HBoxContainer = $HUD/BuildBar/Margin/ButtonsHBox
+@onready var speed_group: HBoxContainer = $HUD/TopBar/Margin/HBox/LeftGroup/SpeedGroup
+@onready var jobs_header_label: Label = $HUD/JobsPanel/Margin/VBox/HeaderLabel
+@onready var jobs_rows_box: VBoxContainer = $HUD/JobsPanel/Margin/VBox/RowsBox
 
 @onready var status_label: Label = $HUD/TopBar/Margin/HBox/LeftGroup/StatusLabel
 @onready var new_map_button: Button = $HUD/TopBar/Margin/HBox/LeftGroup/NewMapButton
@@ -19,24 +24,38 @@ extends Node2D
 @onready var tile_info_label: Label = $HUD/BottomLeftBar/Margin/HBox/TileInfoLabel
 @onready var zoom_label: Label = $HUD/BottomLeftBar/Margin/HBox/ZoomLabel
 
+const INSPECTOR_REFRESH_INTERVAL: float = 0.2
+
 var _build_buttons: Dictionary = {}
+var _speed_buttons: Dictionary = {}
+var _job_row_widgets: Dictionary = {}
 var _demolish_button: Button
 var _cancel_button: Button
 var _btn_style_normal: StyleBoxFlat
 var _btn_style_active: StyleBoxFlat
 var _btn_style_hover: StyleBoxFlat
 var _btn_style_danger: StyleBoxFlat
+var _btn_style_disabled: StyleBoxFlat
+var _btn_style_compact: StyleBoxFlat
+var _btn_style_compact_hover: StyleBoxFlat
+var _btn_style_compact_active: StyleBoxFlat
+var _btn_style_compact_disabled: StyleBoxFlat
+var _population: int = 0
 var _housing_cap: int = 0
 var _storage_cap: int = 0
+var _inspector_refresh_timer: float = 0.0
 
 
 func _ready() -> void:
 	_configure_initial_window()
 	_apply_hud_theme()
+	_populate_speed_controls()
+	_populate_jobs_panel()
 	_populate_build_toolbar()
 
 	building_manager.world_map = world_map
 	building_manager.game_state = GameState
+	villager_manager.initialize(world_map, building_manager, GameState)
 	tile_cursor.world_map = world_map
 	tile_cursor.building_manager = building_manager
 
@@ -44,10 +63,13 @@ func _ready() -> void:
 	GameState.day_changed.connect(_on_day_changed)
 	GameState.speed_changed.connect(_on_speed_changed)
 	world_map.world_generated.connect(_on_world_generated)
+	world_map.terrain_changed.connect(_on_terrain_changed)
 	building_manager.village_stats_changed.connect(_on_village_stats_changed)
 	building_manager.building_placed.connect(_on_building_changed)
 	building_manager.building_completed.connect(_on_building_changed)
 	building_manager.building_removed.connect(_on_building_changed)
+	villager_manager.population_changed.connect(_on_population_changed)
+	villager_manager.jobs_changed.connect(_on_jobs_changed)
 	world_camera.zoom_changed.connect(_on_zoom_changed)
 	tile_cursor.hovered_cell_changed.connect(_on_hovered_cell_changed)
 	tile_cursor.placement_feedback_changed.connect(_on_placement_feedback_changed)
@@ -56,6 +78,8 @@ func _ready() -> void:
 	_setup_starting_village()
 	_refresh_status()
 	_refresh_resources()
+	_refresh_speed_buttons()
+	_refresh_jobs_panel(villager_manager.get_job_counts())
 	_refresh_zoom(world_camera.get_zoom_level())
 	_refresh_build_toolbar_state()
 	_refresh_inspector()
@@ -63,8 +87,10 @@ func _ready() -> void:
 
 func _setup_starting_village() -> void:
 	tile_cursor.clear_mode()
+	villager_manager.clear_all()
 	building_manager.clear_all()
 	var keep: BuildingInstance = building_manager.place_initial_keep()
+	villager_manager.spawn_starting_villagers()
 	world_camera.configure_bounds(world_map.get_world_pixel_size())
 	if keep != null:
 		var center_pos := Vector2(
@@ -121,6 +147,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			return
 
 		match key_ev.keycode:
+			KEY_SPACE:
+				_toggle_pause()
 			KEY_R:
 				_regenerate_random_map()
 			KEY_F:
@@ -130,6 +158,13 @@ func _unhandled_input(event: InputEvent) -> void:
 				_refresh_build_toolbar_state()
 			KEY_X:
 				_toggle_demolish_mode()
+
+
+func _toggle_pause() -> void:
+	if GameState.is_paused:
+		GameState.set_time_scale(GameState.time_scale if GameState.time_scale > 0.0 else 1.0)
+	else:
+		GameState.set_time_scale(0.0)
 
 
 func _handle_left_click() -> void:
@@ -170,6 +205,16 @@ func _toggle_fullscreen() -> void:
 		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN)
 
 
+func _process(delta: float) -> void:
+	if not tile_cursor.is_hovering or tile_cursor.is_in_build_mode() or tile_cursor.demolish_mode:
+		_inspector_refresh_timer = 0.0
+		return
+	_inspector_refresh_timer += delta
+	if _inspector_refresh_timer >= INSPECTOR_REFRESH_INTERVAL:
+		_inspector_refresh_timer = 0.0
+		_refresh_inspector()
+
+
 func _apply_hud_theme() -> void:
 	var panel_style := StyleBoxFlat.new()
 	panel_style.bg_color = Color(0.13, 0.11, 0.13, 0.90)
@@ -178,6 +223,7 @@ func _apply_hud_theme() -> void:
 	panel_style.set_corner_radius_all(4)
 
 	top_panel.add_theme_stylebox_override("panel", panel_style)
+	jobs_panel.add_theme_stylebox_override("panel", panel_style)
 	bottom_left_panel.add_theme_stylebox_override("panel", panel_style)
 	bottom_right_panel.add_theme_stylebox_override("panel", panel_style)
 	build_bar_panel.add_theme_stylebox_override("panel", panel_style)
@@ -196,19 +242,157 @@ func _apply_hud_theme() -> void:
 	_btn_style_hover.bg_color = Color(0.35, 0.27, 0.19, 0.98)
 	_btn_style_hover.border_color = Color(0.92, 0.76, 0.38, 0.95)
 
+	# Compensate margins when border grows from 1px to 2px so button size never jitters.
 	_btn_style_active = _btn_style_normal.duplicate() as StyleBoxFlat
 	_btn_style_active.bg_color = Color(0.46, 0.35, 0.18, 0.98)
 	_btn_style_active.border_color = Color(0.98, 0.84, 0.42, 1.0)
 	_btn_style_active.set_border_width_all(2)
+	_btn_style_active.content_margin_left = 7
+	_btn_style_active.content_margin_right = 7
+	_btn_style_active.content_margin_top = 3
+	_btn_style_active.content_margin_bottom = 3
 
 	_btn_style_danger = _btn_style_normal.duplicate() as StyleBoxFlat
 	_btn_style_danger.bg_color = Color(0.46, 0.18, 0.18, 0.98)
 	_btn_style_danger.border_color = Color(0.96, 0.40, 0.36, 1.0)
 	_btn_style_danger.set_border_width_all(2)
+	_btn_style_danger.content_margin_left = 7
+	_btn_style_danger.content_margin_right = 7
+	_btn_style_danger.content_margin_top = 3
+	_btn_style_danger.content_margin_bottom = 3
 
-	new_map_button.add_theme_stylebox_override("normal", _btn_style_normal)
-	new_map_button.add_theme_stylebox_override("hover", _btn_style_hover)
-	new_map_button.add_theme_stylebox_override("pressed", _btn_style_hover)
+	_btn_style_disabled = _btn_style_normal.duplicate() as StyleBoxFlat
+	_btn_style_disabled.bg_color = Color(0.17, 0.14, 0.13, 0.88)
+	_btn_style_disabled.border_color = Color(0.44, 0.37, 0.27, 0.72)
+
+	_btn_style_compact = _btn_style_normal.duplicate() as StyleBoxFlat
+	_btn_style_compact.content_margin_left = 6
+	_btn_style_compact.content_margin_right = 6
+	_btn_style_compact.content_margin_top = 2
+	_btn_style_compact.content_margin_bottom = 2
+
+	_btn_style_compact_hover = _btn_style_hover.duplicate() as StyleBoxFlat
+	_btn_style_compact_hover.content_margin_left = 6
+	_btn_style_compact_hover.content_margin_right = 6
+	_btn_style_compact_hover.content_margin_top = 2
+	_btn_style_compact_hover.content_margin_bottom = 2
+
+	_btn_style_compact_active = _btn_style_active.duplicate() as StyleBoxFlat
+	_btn_style_compact_active.content_margin_left = 5
+	_btn_style_compact_active.content_margin_right = 5
+	_btn_style_compact_active.content_margin_top = 1
+	_btn_style_compact_active.content_margin_bottom = 1
+
+	_btn_style_compact_disabled = _btn_style_disabled.duplicate() as StyleBoxFlat
+	_btn_style_compact_disabled.content_margin_left = 6
+	_btn_style_compact_disabled.content_margin_right = 6
+	_btn_style_compact_disabled.content_margin_top = 2
+	_btn_style_compact_disabled.content_margin_bottom = 2
+
+	new_map_button.add_theme_stylebox_override("normal", _btn_style_compact)
+	new_map_button.add_theme_stylebox_override("hover", _btn_style_compact_hover)
+	new_map_button.add_theme_stylebox_override("pressed", _btn_style_compact_active)
+	new_map_button.add_theme_stylebox_override("disabled", _btn_style_compact_disabled)
+
+
+func _populate_speed_controls() -> void:
+	var speeds: Array[Dictionary] = [
+		{ "label": "||", "scale": 0.0 },
+		{ "label": "1×", "scale": 1.0 },
+		{ "label": "2×", "scale": 2.0 },
+		{ "label": "4×", "scale": 4.0 },
+	]
+	for item: Dictionary in speeds:
+		var scale_val: float = float(item["scale"])
+		var btn := Button.new()
+		btn.focus_mode = Control.FOCUS_NONE
+		btn.text = str(item["label"])
+		btn.custom_minimum_size = Vector2(26.0, 20.0)
+		btn.add_theme_font_size_override("font_size", 11)
+		btn.add_theme_color_override("font_color", Color(0.96, 0.92, 0.82, 1.0))
+		btn.pressed.connect(func() -> void: GameState.set_time_scale(scale_val))
+		speed_group.add_child(btn)
+		_speed_buttons[scale_val] = btn
+
+
+func _refresh_speed_buttons() -> void:
+	for scale_var: Variant in _speed_buttons.keys():
+		var scale_val: float = float(scale_var)
+		var btn: Button = _speed_buttons[scale_var]
+		var active: bool = (GameState.is_paused and scale_val == 0.0) or (not GameState.is_paused and is_equal_approx(GameState.time_scale, scale_val))
+		var style: StyleBoxFlat = _btn_style_compact_active if active else _btn_style_compact
+		btn.add_theme_stylebox_override("normal", style)
+		btn.add_theme_stylebox_override("hover", style if active else _btn_style_compact_hover)
+		btn.add_theme_stylebox_override("pressed", _btn_style_compact_active)
+		btn.add_theme_stylebox_override("disabled", _btn_style_compact_disabled)
+
+
+func _populate_jobs_panel() -> void:
+	for job: ValdornConstants.JobType in VillagerManager.ASSIGNABLE_JOBS:
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 6)
+
+		var name_label := Label.new()
+		name_label.text = str(ValdornConstants.JOB_NAMES.get(job, "?"))
+		name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		name_label.add_theme_font_size_override("font_size", 12)
+		name_label.add_theme_color_override("font_color", Color(0.95, 0.92, 0.84, 1.0))
+		row.add_child(name_label)
+
+		var minus_btn := Button.new()
+		minus_btn.focus_mode = Control.FOCUS_NONE
+		minus_btn.text = "-"
+		minus_btn.custom_minimum_size = Vector2(22.0, 20.0)
+		minus_btn.add_theme_font_size_override("font_size", 12)
+		minus_btn.add_theme_stylebox_override("normal", _btn_style_compact)
+		minus_btn.add_theme_stylebox_override("hover", _btn_style_compact_hover)
+		minus_btn.add_theme_stylebox_override("pressed", _btn_style_compact_active)
+		minus_btn.add_theme_stylebox_override("disabled", _btn_style_compact_disabled)
+		minus_btn.add_theme_color_override("font_color", Color(0.96, 0.92, 0.82, 1.0))
+		minus_btn.add_theme_color_override("font_disabled_color", Color(0.64, 0.60, 0.54, 0.92))
+		minus_btn.pressed.connect(func() -> void: villager_manager.adjust_job_count(job, -1))
+		row.add_child(minus_btn)
+
+		var count_label := Label.new()
+		count_label.text = "0"
+		count_label.custom_minimum_size = Vector2(18.0, 0.0)
+		count_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		count_label.add_theme_font_size_override("font_size", 12)
+		count_label.add_theme_color_override("font_color", Color(0.98, 0.88, 0.52, 1.0))
+		row.add_child(count_label)
+
+		var plus_btn := Button.new()
+		plus_btn.focus_mode = Control.FOCUS_NONE
+		plus_btn.text = "+"
+		plus_btn.custom_minimum_size = Vector2(22.0, 20.0)
+		plus_btn.add_theme_font_size_override("font_size", 12)
+		plus_btn.add_theme_stylebox_override("normal", _btn_style_compact)
+		plus_btn.add_theme_stylebox_override("hover", _btn_style_compact_hover)
+		plus_btn.add_theme_stylebox_override("pressed", _btn_style_compact_active)
+		plus_btn.add_theme_stylebox_override("disabled", _btn_style_compact_disabled)
+		plus_btn.add_theme_color_override("font_color", Color(0.96, 0.92, 0.82, 1.0))
+		plus_btn.add_theme_color_override("font_disabled_color", Color(0.64, 0.60, 0.54, 0.92))
+		plus_btn.pressed.connect(func() -> void: villager_manager.adjust_job_count(job, 1))
+		row.add_child(plus_btn)
+
+		jobs_rows_box.add_child(row)
+		_job_row_widgets[job] = {
+			"minus": minus_btn,
+			"count": count_label,
+			"plus": plus_btn,
+		}
+
+
+func _refresh_jobs_panel(counts: Dictionary) -> void:
+	var idle_count: int = int(counts.get(ValdornConstants.JobType.IDLE, 0))
+	jobs_header_label.text = "Jobs (Idle: %d)" % idle_count
+	for job_var: Variant in _job_row_widgets.keys():
+		var job: ValdornConstants.JobType = job_var
+		var widgets: Dictionary = _job_row_widgets[job]
+		var c: int = int(counts.get(job, 0))
+		(widgets["count"] as Label).text = str(c)
+		(widgets["minus"] as Button).disabled = c <= 0
+		(widgets["plus"] as Button).disabled = idle_count <= 0
 
 
 func _populate_build_toolbar() -> void:
@@ -250,7 +434,8 @@ func _populate_build_toolbar() -> void:
 	_cancel_button.text = "[Esc]"
 	_cancel_button.tooltip_text = "Return to inspect mode"
 	_cancel_button.add_theme_font_size_override("font_size", 12)
-	_cancel_button.add_theme_color_override("font_color", Color(0.86, 0.82, 0.74, 1.0))
+	_cancel_button.add_theme_color_override("font_color", Color(0.90, 0.86, 0.78, 1.0))
+	_cancel_button.add_theme_color_override("font_disabled_color", Color(0.64, 0.60, 0.54, 0.92))
 	_cancel_button.pressed.connect(func() -> void:
 		tile_cursor.clear_mode()
 		_refresh_build_toolbar_state()
@@ -281,10 +466,10 @@ func _refresh_build_toolbar_state() -> void:
 		var in_tool_mode: bool = tile_cursor.is_in_build_mode() or tile_cursor.demolish_mode
 		_cancel_button.add_theme_stylebox_override("normal", _btn_style_normal)
 		_cancel_button.add_theme_stylebox_override("hover", _btn_style_hover)
-		_cancel_button.add_theme_stylebox_override("pressed", _btn_style_hover)
+		_cancel_button.add_theme_stylebox_override("pressed", _btn_style_active)
+		_cancel_button.add_theme_stylebox_override("disabled", _btn_style_disabled)
 		# Keep visible to prevent horizontal layout jitter in the centered HBoxContainer.
 		_cancel_button.disabled = not in_tool_mode
-		_cancel_button.modulate = Color(1.0, 1.0, 1.0, 1.0) if in_tool_mode else Color(0.60, 0.56, 0.52, 0.55)
 
 
 func _on_new_map_pressed() -> void:
@@ -298,6 +483,8 @@ func _regenerate_random_map() -> void:
 	_setup_starting_village()
 	_refresh_status()
 	_refresh_resources()
+	_refresh_speed_buttons()
+	_refresh_jobs_panel(villager_manager.get_job_counts())
 	_refresh_build_toolbar_state()
 	_refresh_inspector()
 
@@ -306,18 +493,34 @@ func _on_world_generated(_seed_value: int) -> void:
 	_refresh_status()
 
 
+func _on_terrain_changed(_cell: Vector2i, _new_terrain: ValdornConstants.TerrainType) -> void:
+	_refresh_inspector()
+
+
 func _on_village_stats_changed(housing_cap: int, storage_cap: int) -> void:
 	_housing_cap = housing_cap
 	_storage_cap = storage_cap
 	_refresh_status()
 
 
+func _on_population_changed(pop: int, housing_cap: int) -> void:
+	_population = pop
+	_housing_cap = housing_cap
+	_refresh_status()
+
+
+func _on_jobs_changed(counts: Dictionary) -> void:
+	_refresh_jobs_panel(counts)
+
+
 func _on_building_changed(_building: BuildingInstance) -> void:
 	tile_cursor.refresh_preview()
+	_refresh_inspector()
 
 
 func _on_resources_changed(_resources: Dictionary) -> void:
 	_refresh_resources()
+	_refresh_status()
 	_refresh_build_toolbar_state()
 	tile_cursor.refresh_preview()
 
@@ -327,6 +530,7 @@ func _on_day_changed(_day: int, _season: int, _year: int) -> void:
 
 
 func _on_speed_changed(_time_scale: float, _is_paused: bool) -> void:
+	_refresh_speed_buttons()
 	_refresh_status()
 
 
@@ -344,12 +548,14 @@ func _on_placement_feedback_changed(_cell: Vector2i, _in_bounds: bool, _valid: b
 
 func _refresh_status() -> void:
 	var season_name: String = ValdornConstants.SEASON_NAMES.get(GameState.season, "?")
-	status_label.text = "Y%d · %s D%d  |  Seed: %d  |  Housing: 0/%d  |  Cap: %d" % [
+	status_label.text = "Y%d · %s D%d  |  Seed: %d  |  Pop: %d/%d  |  Cap: %d/%d" % [
 		GameState.year,
 		season_name,
 		GameState.day,
 		world_map.map_seed,
+		_population,
 		_housing_cap,
+		GameState.get_total_resources(),
 		_storage_cap,
 	]
 
@@ -412,6 +618,14 @@ func _refresh_inspector() -> void:
 		return
 
 	var cell: Vector2i = tile_cursor.hovered_cell
+	var here: Array[VillagerData] = villager_manager.get_villagers_at_cell(cell)
+	if not here.is_empty():
+		var v: VillagerData = here[0]
+		var job_name: String = str(ValdornConstants.JOB_NAMES.get(v.job, "?"))
+		var extra: String = " (+%d)" % (here.size() - 1) if here.size() > 1 else ""
+		tile_info_label.text = "%s (%s)%s · %s" % [v.villager_name, job_name, extra, v.get_action_label()]
+		return
+
 	var existing: BuildingInstance = building_manager.get_building_at(cell)
 	if existing != null:
 		var b_name: String = str(BuildingCatalog.get_definition(existing.type)["name"])

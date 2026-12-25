@@ -154,3 +154,28 @@ func test_advance_day_rolls_season_and_year() -> void:
 		assert_eq(int(year_roll["day"]), 1)
 		assert_eq(int(year_roll["season"]), int(ValdornConstants.Season.SPRING))
 		assert_eq(int(year_roll["year"]), 2)
+
+
+func test_total_resources_and_add_resource_capped() -> void:
+	var events: Array = []
+	_state.resources_changed.connect(func(_r: Dictionary) -> void: events.append(true))
+
+	var starting_total: int = _state.get_total_resources()
+	assert_eq(starting_total, 140, "Starting total should match sum of STARTING_RESOURCES")
+
+	# Zero or negative cap / amount accepts nothing and emits no signal.
+	assert_eq(_state.add_resource_capped(ValdornConstants.ResourceType.WOOD, 5, 0), 0)
+	assert_eq(_state.add_resource_capped(ValdornConstants.ResourceType.WOOD, 0, 200), 0)
+	assert_eq(events.size(), 0)
+
+	# Partial clamp up to cap.
+	var cap: int = starting_total + 3
+	var accepted: int = _state.add_resource_capped(ValdornConstants.ResourceType.WOOD, 5, cap)
+	assert_eq(accepted, 3)
+	assert_eq(_state.get_total_resources(), cap)
+	assert_eq(events.size(), 1)
+
+	# Full storage accepts nothing and emits no redundant signal.
+	assert_eq(_state.add_resource_capped(ValdornConstants.ResourceType.STONE, 5, cap), 0)
+	assert_eq(_state.get_total_resources(), cap)
+	assert_eq(events.size(), 1)

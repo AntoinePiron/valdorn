@@ -4,6 +4,7 @@ extends Node2D
 ## Procedural 2D tile-based medieval world map built on dual TileMapLayers.
 
 signal world_generated(seed_value: int)
+signal terrain_changed(cell: Vector2i, new_terrain: ValdornConstants.TerrainType)
 
 const TILESET_TEXTURE: Texture2D = preload("res://assets/tilesets/terrain_tileset.png")
 
@@ -324,6 +325,71 @@ func get_resource_info(cell: Vector2i) -> Dictionary:
 	if not resource_grid.has(cell):
 		return {}
 	return (resource_grid[cell] as Dictionary).duplicate()
+
+
+func harvest_resource(cell: Vector2i, amount: int) -> Dictionary:
+	if amount <= 0 or not resource_grid.has(cell):
+		return {}
+	var info: Dictionary = resource_grid[cell]
+	var remaining: int = int(info.get("amount", 0))
+	if remaining <= 0:
+		return {}
+	var taken: int = mini(amount, remaining)
+	var new_remaining: int = remaining - taken
+	var res_type: ValdornConstants.ResourceType = info["type"]
+	var depleted: bool = new_remaining <= 0
+
+	if depleted:
+		resource_grid.erase(cell)
+		terrain_grid[cell] = ValdornConstants.TerrainType.GRASS
+		if feature_layer != null:
+			feature_layer.erase_cell(cell)
+		terrain_changed.emit(cell, ValdornConstants.TerrainType.GRASS)
+	else:
+		info["amount"] = new_remaining
+		resource_grid[cell] = info
+
+	return {
+		"type": res_type,
+		"amount": taken,
+		"depleted": depleted,
+	}
+
+
+func find_nearest_resource_cells(
+	from_cell: Vector2i,
+	terrain_type: ValdornConstants.TerrainType,
+	max_candidates: int = 8,
+	max_radius: int = -1
+) -> Array[Vector2i]:
+	var matches: Array[Vector2i] = []
+	for cell_var: Variant in resource_grid.keys():
+		var cell: Vector2i = cell_var
+		if terrain_grid.get(cell, ValdornConstants.TerrainType.GRASS) != terrain_type:
+			continue
+		if max_radius >= 0:
+			if abs(cell.x - from_cell.x) > max_radius or abs(cell.y - from_cell.y) > max_radius:
+				continue
+		matches.append(cell)
+
+	matches.sort_custom(func(a: Vector2i, b: Vector2i) -> bool:
+		return Vector2(a - from_cell).length_squared() < Vector2(b - from_cell).length_squared()
+	)
+
+	if max_candidates > 0 and matches.size() > max_candidates:
+		matches.resize(max_candidates)
+	return matches
+
+
+func find_nearest_resource_cell(
+	from_cell: Vector2i,
+	terrain_type: ValdornConstants.TerrainType,
+	max_radius: int = 36
+) -> Vector2i:
+	var cells: Array[Vector2i] = find_nearest_resource_cells(from_cell, terrain_type, 1, max_radius)
+	if cells.is_empty():
+		return Vector2i(-1, -1)
+	return cells[0]
 
 
 func is_walkable(cell: Vector2i) -> bool:

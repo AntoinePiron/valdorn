@@ -17,11 +17,18 @@ var cell_to_building: Dictionary[Vector2i, BuildingInstance] = {}
 
 var _sprites: Dictionary[int, Sprite2D] = {}
 var _next_id: int = 1
+var _progress_overlay: Node2D
 
 
 func _ready() -> void:
 	# Keep manager at z_index 0 so child sprites use absolute world layer z-indices directly.
 	z_index = 0
+	if _progress_overlay == null:
+		_progress_overlay = Node2D.new()
+		_progress_overlay.name = "ProgressOverlay"
+		_progress_overlay.z_index = ValdornConstants.Z_VILLAGERS + 1
+		_progress_overlay.draw.connect(_draw_progress_bars)
+		add_child(_progress_overlay)
 
 
 func _get_state() -> Node:
@@ -126,6 +133,7 @@ func place_building(
 
 	building_placed.emit(instance)
 	village_stats_changed.emit(get_housing_capacity(), get_storage_capacity())
+	_refresh_progress_overlay()
 	return instance
 
 
@@ -150,6 +158,8 @@ func advance_construction(building_id: int, work_amount: float) -> bool:
 		return false
 	var instance: BuildingInstance = buildings[building_id]
 	var completed_now: bool = instance.add_work(work_amount)
+	if work_amount > 0.0:
+		_refresh_progress_overlay()
 	if completed_now:
 		if _sprites.has(building_id):
 			var sprite: Sprite2D = _sprites[building_id]
@@ -186,6 +196,7 @@ func remove_building(cell: Vector2i, refund_ratio: float = 0.5) -> bool:
 
 	building_removed.emit(instance)
 	village_stats_changed.emit(get_housing_capacity(), get_storage_capacity())
+	_refresh_progress_overlay()
 	return true
 
 
@@ -200,6 +211,74 @@ func clear_all() -> void:
 	cell_to_building.clear()
 	_next_id = 1
 	village_stats_changed.emit(0, 0)
+	_refresh_progress_overlay()
+
+
+func get_unfinished_buildings() -> Array[BuildingInstance]:
+	var result: Array[BuildingInstance] = []
+	for b: BuildingInstance in buildings.values():
+		if not b.is_constructed:
+			result.append(b)
+	return result
+
+
+func get_storage_buildings() -> Array[BuildingInstance]:
+	var result: Array[BuildingInstance] = []
+	for b: BuildingInstance in buildings.values():
+		if b.is_constructed and (
+			b.type == ValdornConstants.BuildingType.KEEP
+			or b.type == ValdornConstants.BuildingType.STORAGE
+		):
+			result.append(b)
+	return result
+
+
+func has_constructed_building_of_type(b_type: ValdornConstants.BuildingType) -> bool:
+	for b: BuildingInstance in buildings.values():
+		if b.is_constructed and b.type == b_type:
+			return true
+	return false
+
+
+func get_nearest_building_of_types(
+	from_cell: Vector2i,
+	types: Array[ValdornConstants.BuildingType],
+	constructed_only: bool = true
+) -> BuildingInstance:
+	var best: BuildingInstance = null
+	var best_dist_sq: float = INF
+	for b: BuildingInstance in buildings.values():
+		if constructed_only and not b.is_constructed:
+			continue
+		if not types.has(b.type):
+			continue
+		var center := Vector2(b.origin) + Vector2(b.footprint) * 0.5
+		var d_sq: float = (center - Vector2(from_cell)).length_squared()
+		if d_sq < best_dist_sq:
+			best_dist_sq = d_sq
+			best = b
+	return best
+
+
+func _refresh_progress_overlay() -> void:
+	if _progress_overlay != null:
+		_progress_overlay.queue_redraw()
+
+
+func _draw_progress_bars() -> void:
+	var ts: float = float(ValdornConstants.TILE_SIZE)
+	var bar_w: float = 20.0
+	var bar_h: float = 3.0
+	for b: BuildingInstance in buildings.values():
+		if b.is_constructed or b.work_done <= 0.0:
+			continue
+		var ratio: float = b.get_progress_ratio()
+		var top_center_x: float = (float(b.origin.x) + float(b.footprint.x) * 0.5) * ts
+		var x: float = top_center_x - bar_w * 0.5
+		var y: float = float(b.origin.y) * ts - 6.0
+		_progress_overlay.draw_rect(Rect2(x - 1.0, y - 1.0, bar_w + 2.0, bar_h + 2.0), Color(0.13, 0.11, 0.16, 0.94), true)
+		_progress_overlay.draw_rect(Rect2(x, y, bar_w, bar_h), Color(0.24, 0.20, 0.18, 0.96), true)
+		_progress_overlay.draw_rect(Rect2(x, y, bar_w * ratio, bar_h), Color(0.96, 0.78, 0.26, 1.0), true)
 
 
 func get_building_at(cell: Vector2i) -> BuildingInstance:

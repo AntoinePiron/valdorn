@@ -1,0 +1,33 @@
+name: Unit Tests (Godot 4.8)
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: Run Godot Headless Tests
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup Godot 4.8
+        uses: appsinacup/setup-godot-action@0daf3376b6ac1131744a28769084ae05ff8a0948 # v1.0.2
+        with:
+          version: '4.8-stable'
+          bin-path: '/home/runner/.cache/godot-bin'
+
+      - name: Run unit tests and smoke boot
+        run: ./tools/run_tests.sh

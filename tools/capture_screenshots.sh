@@ -50,10 +50,10 @@ export VALDORN_SCREENSHOT_DIR="$OUT_DIR"
 status=0
 if [ "$(uname -s)" = "Linux" ] && [ -z "${DISPLAY:-}" ]; then
   LIBGL_ALWAYS_SOFTWARE=1 xvfb-run -a -s "-screen 0 1280x720x24" \
-    "$GODOT_BIN" --rendering-driver opengl3 --windowed --resolution 1280x720 \
+    "$GODOT_BIN" --rendering-driver opengl3 --audio-driver Dummy --windowed --resolution 1280x720 \
     --path "$PROJECT_DIR" --script res://tools/capture_screenshots.gd >"$LOG_FILE" 2>&1 || status=$?
 else
-  "$GODOT_BIN" --rendering-driver opengl3 --windowed --resolution 1280x720 \
+  "$GODOT_BIN" --rendering-driver opengl3 --audio-driver Dummy --windowed --resolution 1280x720 \
     --path "$PROJECT_DIR" --script res://tools/capture_screenshots.gd >"$LOG_FILE" 2>&1 || status=$?
 fi
 cat "$LOG_FILE"

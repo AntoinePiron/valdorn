@@ -42,46 +42,46 @@ enum JobType {
 }
 
 const SEASON_NAMES: Dictionary = {
-	Season.SPRING: "Printemps",
-	Season.SUMMER: "Été",
-	Season.AUTUMN: "Automne",
-	Season.WINTER: "Hiver",
+	Season.SPRING: "Spring",
+	Season.SUMMER: "Summer",
+	Season.AUTUMN: "Autumn",
+	Season.WINTER: "Winter",
 }
 
 const RESOURCE_NAMES: Dictionary = {
-	ResourceType.WOOD: "Bois",
-	ResourceType.STONE: "Pierre",
-	ResourceType.FIREWOOD: "Bois de chauffage",
-	ResourceType.BERRIES: "Baies",
-	ResourceType.WHEAT: "Blé",
-	ResourceType.BREAD: "Pain",
+	ResourceType.WOOD: "Wood",
+	ResourceType.STONE: "Stone",
+	ResourceType.FIREWOOD: "Firewood",
+	ResourceType.BERRIES: "Berries",
+	ResourceType.WHEAT: "Wheat",
+	ResourceType.BREAD: "Bread",
 }
 
 const RESOURCE_SHORT_LABELS: Dictionary = {
-	ResourceType.WOOD: "Bois",
-	ResourceType.STONE: "Pierre",
-	ResourceType.FIREWOOD: "Chauffage",
-	ResourceType.BERRIES: "Baies",
-	ResourceType.WHEAT: "Blé",
-	ResourceType.BREAD: "Pain",
+	ResourceType.WOOD: "Wood",
+	ResourceType.STONE: "Stone",
+	ResourceType.FIREWOOD: "Firewood",
+	ResourceType.BERRIES: "Berries",
+	ResourceType.WHEAT: "Wheat",
+	ResourceType.BREAD: "Bread",
 }
 
 const TERRAIN_NAMES: Dictionary = {
-	TerrainType.GRASS: "Prairie",
-	TerrainType.FOREST: "Forêt",
-	TerrainType.STONE_DEPOSIT: "Gisement de pierre",
-	TerrainType.WATER: "Eau",
-	TerrainType.BERRY_BUSH: "Buisson de baies",
+	TerrainType.GRASS: "Grass",
+	TerrainType.FOREST: "Forest",
+	TerrainType.STONE_DEPOSIT: "Stone Deposit",
+	TerrainType.WATER: "Water",
+	TerrainType.BERRY_BUSH: "Berry Bush",
 }
 
 const JOB_NAMES: Dictionary = {
-	JobType.IDLE: "Libre",
-	JobType.BUILDER: "Bâtisseur",
-	JobType.WOODCUTTER: "Bûcheron",
-	JobType.MINER: "Mineur",
-	JobType.GATHERER: "Cueilleur",
-	JobType.FARMER: "Fermier",
-	JobType.BAKER: "Boulanger",
+	JobType.IDLE: "Idle",
+	JobType.BUILDER: "Builder",
+	JobType.WOODCUTTER: "Woodcutter",
+	JobType.MINER: "Miner",
+	JobType.GATHERER: "Gatherer",
+	JobType.FARMER: "Farmer",
+	JobType.BAKER: "Baker",
 }
 
 const STARTING_RESOURCES: Dictionary = {

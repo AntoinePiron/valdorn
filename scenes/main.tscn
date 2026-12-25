@@ -38,8 +38,8 @@ text = "Valdorn — Bootstrap M0"
 
 [node name="StatusLabel" type="Label" parent="HUD/Panel/Margin/VBox"]
 layout_mode = 2
-text = "An 1 · Printemps · Jour 1"
+text = "Year 1 · Spring · Day 1"
 
 [node name="ResourcesLabel" type="Label" parent="HUD/Panel/Margin/VBox"]
 layout_mode = 2
-text = "Bois: 40 | Pierre: 20 | Chauffage: 25 | Baies: 40 | Blé: 0 | Pain: 15"
+text = "Wood: 40 | Stone: 20 | Firewood: 25 | Berries: 40 | Wheat: 0 | Bread: 15"

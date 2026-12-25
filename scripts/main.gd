@@ -27,8 +27,8 @@ func _on_speed_changed(_time_scale: float, _is_paused: bool) -> void:
 
 func _refresh_hud() -> void:
 	var season_name: String = ValdornConstants.SEASON_NAMES.get(GameState.season, "?")
-	var speed_text: String = "PAUSE" if GameState.is_paused else "×%.0f" % GameState.time_scale
-	status_label.text = "An %d  ·  %s  ·  Jour %d  ·  [%s]" % [
+	var speed_text: String = "PAUSED" if GameState.is_paused else "×%.0f" % GameState.time_scale
+	status_label.text = "Year %d  ·  %s  ·  Day %d  ·  [%s]" % [
 		GameState.year,
 		season_name,
 		GameState.day,

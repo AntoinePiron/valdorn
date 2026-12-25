@@ -1,37 +1,37 @@
 # Valdorn
 
-City-builder 2D médiéval paisible en **pixel art 16×16** (inspiration *Banished* : saisons, survie hivernale, économie et chaînes de production, villageois autonomes, sans combat), développé avec **Godot 4.8** (`GDScript`).
+A peaceful 2D medieval city-builder in **16×16 pixel art** (*Banished*-inspired: seasons, winter survival, economy and production chains, autonomous villagers, no combat), built with **Godot 4.8** (`GDScript`).
 
-## Prérequis
+## Prerequisites
 
 - [Godot 4.8](https://godotengine.org/) (`GL Compatibility`)
-- Python 3 + Pillow (uniquement pour régénérer les assets pixel art via `tools/`)
+- Python 3 + Pillow (only needed to regenerate pixel-art assets via `tools/`)
 
-## Lancer le projet
+## Running the Project
 
 ```bash
-# Ouvrir dans l'éditeur Godot
+# Open in the Godot editor
 /Applications/Godot.app/Contents/MacOS/Godot --editor --path .
 
-# Lancer directement le jeu
+# Run the game directly
 /Applications/Godot.app/Contents/MacOS/Godot --path .
 
-# Vérification headless (import + smoke test)
+# Headless verification (import + smoke test)
 /Applications/Godot.app/Contents/MacOS/Godot --headless --path . --import
 /Applications/Godot.app/Contents/MacOS/Godot --headless --path . --quit-after 3
 ```
 
-## Régénérer les assets
+## Regenerating Assets
 
 ```bash
 python3 tools/generate_icon.py
 ```
 
-## Feuille de route
+## Roadmap
 
-- [x] **M0** — Fondations, repo GitHub & cadrage
-- [ ] **M1** — Monde 2D pixel art & caméra (`TileMapLayer`, génération procédurale, pan/zoom)
-- [ ] **M2** — Construction sur grille & ressources (Donjon, Chaumière, Bûcheron, Carrière, Ferme, Entrepôt, Chemins)
-- [ ] **M3** — Villageois autonomes & pathfinding (`AStarGrid2D`, métiers, récolte, transport, chantier)
-- [ ] **M4** — Saisons, survie & chaînes de production (Bois → Chauffage, Blé → Pain, faim & froid)
-- [ ] **M5** — Polish, audio, sauvegarde & export (Web/macOS)
+- [x] **M0** — Foundations, GitHub repo & project framing
+- [ ] **M1** — 2D pixel-art world & camera (`TileMapLayer`, procedural generation, pan/zoom)
+- [ ] **M2** — Grid building & resources (Keep, Cottage, Woodcutter, Quarry, Farm, Storage, Paths)
+- [ ] **M3** — Autonomous villagers & pathfinding (`AStarGrid2D`, jobs, harvesting, hauling, construction)
+- [ ] **M4** — Seasons, survival & production chains (Wood → Firewood, Wheat → Bread, hunger & cold)
+- [ ] **M5** — Polish, audio, save/load & export (Web/macOS)

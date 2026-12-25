@@ -10,6 +10,14 @@ const DEFAULT_MAP_SEED: int = 1042
 const DAYS_PER_SEASON: int = 15
 const SEASONS_PER_YEAR: int = 4
 
+# World canvas z-index layers
+const Z_GROUND: int = 0
+const Z_FEATURES: int = 1
+const Z_FLAT_BUILDINGS: int = 2
+const Z_BUILDINGS: int = 3
+const Z_VILLAGERS: int = 4
+const Z_CURSOR: int = 10
+
 enum Season {
 	SPRING,
 	SUMMER,

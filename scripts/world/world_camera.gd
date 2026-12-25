@@ -103,9 +103,12 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif event is InputEventKey:
 		var key_ev: InputEventKey = event
 		if key_ev.pressed and not key_ev.echo:
-			if key_ev.keycode == KEY_EQUAL or key_ev.keycode == KEY_PLUS or key_ev.keycode == KEY_KP_ADD:
+			if key_ev.ctrl_pressed or key_ev.meta_pressed or key_ev.alt_pressed:
+				return
+			# Use physical_keycode for top-row +/- so French AZERTY key 6 (keycode KEY_MINUS) does not zoom out.
+			if key_ev.keycode == KEY_KP_ADD or key_ev.physical_keycode == KEY_EQUAL:
 				_step_zoom(1, false)
-			elif key_ev.keycode == KEY_MINUS or key_ev.keycode == KEY_KP_SUBTRACT:
+			elif key_ev.keycode == KEY_KP_SUBTRACT or key_ev.physical_keycode == KEY_MINUS:
 				_step_zoom(-1, false)
 
 

@@ -29,7 +29,7 @@ var last_placement_reason: String = ""
 
 
 func _ready() -> void:
-	z_index = 10
+	z_index = ValdornConstants.Z_CURSOR
 
 
 func set_build_mode(building_type: int) -> void:

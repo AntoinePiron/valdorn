@@ -49,10 +49,12 @@ GODOT_BIN=/path/to/godot ./tools/run_tests.sh
 
 ## Regenerating Assets
 
+Requires Python 3 with Pillow installed:
+
 ```bash
-/usr/local/bin/python3 tools/generate_icon.py
-/usr/local/bin/python3 tools/generate_tileset.py
-/usr/local/bin/python3 tools/generate_buildings.py
+python3 tools/generate_icon.py
+python3 tools/generate_tileset.py
+python3 tools/generate_buildings.py
 ```
 
 ## Roadmap

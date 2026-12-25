@@ -42,6 +42,24 @@ func test_add_resource_increments_and_clamps_zero() -> void:
 	assert_eq(events.size(), count_before_zero)
 
 
+func test_add_resources_batches_single_signal_emission() -> void:
+	var events: Array = []
+	_state.resources_changed.connect(func(_r: Dictionary) -> void: events.append(true))
+
+	var wood_before: int = _state.get_resource(ValdornConstants.ResourceType.WOOD)
+	var stone_before: int = _state.get_resource(ValdornConstants.ResourceType.STONE)
+	_state.add_resources({
+		ValdornConstants.ResourceType.WOOD: 5,
+		ValdornConstants.ResourceType.STONE: 2,
+	})
+	assert_eq(_state.get_resource(ValdornConstants.ResourceType.WOOD), wood_before + 5)
+	assert_eq(_state.get_resource(ValdornConstants.ResourceType.STONE), stone_before + 2)
+	assert_eq(events.size(), 1, "Batched add_resources must emit only once")
+
+	_state.add_resources({ ValdornConstants.ResourceType.WOOD: 0 })
+	assert_eq(events.size(), 1, "Zero-only batch must not emit")
+
+
 func test_can_afford_and_spend_success() -> void:
 	var events: Array = []
 	_state.resources_changed.connect(func(_r: Dictionary) -> void: events.append(true))

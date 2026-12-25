@@ -12,7 +12,6 @@ script = ExtResource("1_main")
 [node name="WorldMap" parent="." instance=ExtResource("2_world_map")]
 
 [node name="BuildingManager" type="Node2D" parent="."]
-z_index = 2
 script = ExtResource("3_building_manager")
 
 [node name="TileCursor" type="Node2D" parent="."]

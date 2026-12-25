@@ -46,6 +46,7 @@ func _ready() -> void:
 	world_map.world_generated.connect(_on_world_generated)
 	building_manager.village_stats_changed.connect(_on_village_stats_changed)
 	building_manager.building_placed.connect(_on_building_changed)
+	building_manager.building_completed.connect(_on_building_changed)
 	building_manager.building_removed.connect(_on_building_changed)
 	world_camera.zoom_changed.connect(_on_zoom_changed)
 	tile_cursor.hovered_cell_changed.connect(_on_hovered_cell_changed)
@@ -100,6 +101,23 @@ func _unhandled_input(event: InputEvent) -> void:
 		var key_ev: InputEventKey = event
 		if not key_ev.pressed or key_ev.echo:
 			return
+		# Ignore OS/editor modifier chords such as Cmd+R / Ctrl+R.
+		if key_ev.ctrl_pressed or key_ev.meta_pressed or key_ev.alt_pressed:
+			return
+
+		# Top-row 1..7 via physical_keycode (works without Shift on AZERTY) + numpad KP_1..KP_7.
+		var build_idx: int = -1
+		if key_ev.physical_keycode >= KEY_1 and key_ev.physical_keycode <= KEY_7:
+			build_idx = key_ev.physical_keycode - KEY_1
+		elif key_ev.keycode >= KEY_KP_1 and key_ev.keycode <= KEY_KP_7:
+			build_idx = key_ev.keycode - KEY_KP_1
+
+		if build_idx >= 0:
+			var menu_types: Array[ValdornConstants.BuildingType] = BuildingCatalog.get_build_menu_types()
+			if build_idx < menu_types.size():
+				_toggle_build_type(menu_types[build_idx])
+			return
+
 		match key_ev.keycode:
 			KEY_R:
 				_regenerate_random_map()
@@ -110,11 +128,6 @@ func _unhandled_input(event: InputEvent) -> void:
 				_refresh_build_toolbar_state()
 			KEY_X:
 				_toggle_demolish_mode()
-			KEY_1, KEY_2, KEY_3, KEY_4, KEY_5, KEY_6, KEY_7:
-				var idx: int = key_ev.keycode - KEY_1
-				var menu_types: Array[ValdornConstants.BuildingType] = BuildingCatalog.get_build_menu_types()
-				if idx >= 0 and idx < menu_types.size():
-					_toggle_build_type(menu_types[idx])
 
 
 func _handle_left_click() -> void:
@@ -199,10 +212,19 @@ func _apply_hud_theme() -> void:
 func _populate_build_toolbar() -> void:
 	for b_type: ValdornConstants.BuildingType in BuildingCatalog.get_build_menu_types():
 		var def: Dictionary = BuildingCatalog.get_definition(b_type)
+		var fp: Vector2i = def["footprint"]
+		var instant_tag: String = " · Instant" if float(def["work_required"]) <= 0.0 else ""
 		var btn := Button.new()
 		btn.focus_mode = Control.FOCUS_NONE
 		btn.text = "[%s] %s" % [str(def["hotkey"]), str(def["name"])]
-		btn.tooltip_text = "%s\nCost: %s" % [str(def["description"]), BuildingCatalog.format_cost(def["cost"])]
+		btn.tooltip_text = "%s (%d×%d%s)\n%s\nCost: %s" % [
+			str(def["name"]),
+			fp.x,
+			fp.y,
+			instant_tag,
+			str(def["description"]),
+			BuildingCatalog.format_cost(def["cost"]),
+		]
 		btn.add_theme_font_size_override("font_size", 12)
 		btn.add_theme_color_override("font_color", Color(0.96, 0.92, 0.82, 1.0))
 		btn.pressed.connect(_toggle_build_type.bind(b_type))
@@ -215,7 +237,7 @@ func _populate_build_toolbar() -> void:
 	_demolish_button = Button.new()
 	_demolish_button.focus_mode = Control.FOCUS_NONE
 	_demolish_button.text = "[X] Demolish"
-	_demolish_button.tooltip_text = "Remove a building (50% resource refund)"
+	_demolish_button.tooltip_text = "Remove a building (50% refund; 100% for untouched sites)"
 	_demolish_button.add_theme_font_size_override("font_size", 12)
 	_demolish_button.add_theme_color_override("font_color", Color(0.98, 0.72, 0.68, 1.0))
 	_demolish_button.pressed.connect(_toggle_demolish_mode)
@@ -254,10 +276,13 @@ func _refresh_build_toolbar_state() -> void:
 		_demolish_button.add_theme_stylebox_override("pressed", d_style)
 
 	if _cancel_button != null:
+		var in_tool_mode: bool = tile_cursor.is_in_build_mode() or tile_cursor.demolish_mode
 		_cancel_button.add_theme_stylebox_override("normal", _btn_style_normal)
 		_cancel_button.add_theme_stylebox_override("hover", _btn_style_hover)
 		_cancel_button.add_theme_stylebox_override("pressed", _btn_style_hover)
-		_cancel_button.visible = tile_cursor.is_in_build_mode() or tile_cursor.demolish_mode
+		# Keep visible to prevent horizontal layout jitter in the centered HBoxContainer.
+		_cancel_button.disabled = not in_tool_mode
+		_cancel_button.modulate = Color(1.0, 1.0, 1.0, 1.0) if in_tool_mode else Color(0.60, 0.56, 0.52, 0.55)
 
 
 func _on_new_map_pressed() -> void:
@@ -286,7 +311,7 @@ func _on_village_stats_changed(housing_cap: int, storage_cap: int) -> void:
 
 
 func _on_building_changed(_building: BuildingInstance) -> void:
-	_refresh_inspector()
+	tile_cursor.refresh_preview()
 
 
 func _on_resources_changed(_resources: Dictionary) -> void:
@@ -350,6 +375,8 @@ func _refresh_inspector() -> void:
 	if tile_cursor.is_in_build_mode():
 		var b_type: ValdornConstants.BuildingType = tile_cursor.selected_building_type as ValdornConstants.BuildingType
 		var def: Dictionary = BuildingCatalog.get_definition(b_type)
+		if def.is_empty():
+			return
 		var fp: Vector2i = def["footprint"]
 		var cost_text: String = BuildingCatalog.format_cost(def["cost"])
 		if not tile_cursor.is_hovering:
@@ -362,13 +389,20 @@ func _refresh_inspector() -> void:
 
 	if tile_cursor.demolish_mode:
 		if not tile_cursor.is_hovering:
-			tile_info_label.text = "Demolish: click a building (50% refund)"
-		elif tile_cursor.last_placement_valid:
-			var target: BuildingInstance = building_manager.get_building_at(tile_cursor.hovered_cell)
-			var name_str: String = str(BuildingCatalog.get_definition(target.type)["name"])
-			tile_info_label.text = "Demolish %s (50%% refund)" % name_str
+			tile_info_label.text = "Demolish: click a building"
 		else:
-			tile_info_label.text = "Demolish: %s" % tile_cursor.last_placement_reason
+			var target: BuildingInstance = building_manager.get_building_at(tile_cursor.hovered_cell)
+			if target != null and tile_cursor.last_placement_valid:
+				var name_str: String = str(BuildingCatalog.get_definition(target.type)["name"])
+				var refunds: Dictionary = BuildingCatalog.compute_instance_refund(target)
+				if refunds.is_empty():
+					tile_info_label.text = "Demolish %s (No refund)" % name_str
+				elif not target.is_constructed and target.work_done <= 0.0:
+					tile_info_label.text = "Cancel %s (Full refund: +%s)" % [name_str, BuildingCatalog.format_cost(refunds)]
+				else:
+					tile_info_label.text = "Demolish %s (+%s)" % [name_str, BuildingCatalog.format_cost(refunds)]
+			else:
+				tile_info_label.text = "Demolish: %s" % tile_cursor.last_placement_reason
 		return
 
 	if not tile_cursor.is_hovering:

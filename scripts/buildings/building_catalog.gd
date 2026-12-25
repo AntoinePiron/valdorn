@@ -13,7 +13,7 @@ const DEFINITIONS: Dictionary = {
 		"housing": 4,
 		"storage": 200,
 		"walkable": false,
-		"z_index": 2,
+		"z_index": ValdornConstants.Z_BUILDINGS,
 		"buildable_in_menu": false,
 		"atlas_region": Rect2i(0, 0, 32, 32),
 		"description": "Village center (+4 housing, +200 storage)",
@@ -30,7 +30,7 @@ const DEFINITIONS: Dictionary = {
 		"housing": 4,
 		"storage": 0,
 		"walkable": false,
-		"z_index": 2,
+		"z_index": ValdornConstants.Z_BUILDINGS,
 		"buildable_in_menu": true,
 		"atlas_region": Rect2i(32, 0, 32, 32),
 		"description": "+4 Housing capacity",
@@ -46,7 +46,7 @@ const DEFINITIONS: Dictionary = {
 		"housing": 0,
 		"storage": 0,
 		"walkable": false,
-		"z_index": 2,
+		"z_index": ValdornConstants.Z_BUILDINGS,
 		"buildable_in_menu": true,
 		"atlas_region": Rect2i(64, 0, 32, 32),
 		"description": "Harvests nearby forest wood",
@@ -63,7 +63,7 @@ const DEFINITIONS: Dictionary = {
 		"housing": 0,
 		"storage": 0,
 		"walkable": false,
-		"z_index": 2,
+		"z_index": ValdornConstants.Z_BUILDINGS,
 		"buildable_in_menu": true,
 		"atlas_region": Rect2i(96, 0, 32, 32),
 		"description": "Extracts stone from deposits",
@@ -79,7 +79,7 @@ const DEFINITIONS: Dictionary = {
 		"housing": 0,
 		"storage": 0,
 		"walkable": false,
-		"z_index": 2,
+		"z_index": ValdornConstants.Z_BUILDINGS,
 		"buildable_in_menu": true,
 		"atlas_region": Rect2i(64, 32, 16, 16),
 		"description": "Gathers berries from bushes",
@@ -95,7 +95,7 @@ const DEFINITIONS: Dictionary = {
 		"housing": 0,
 		"storage": 0,
 		"walkable": true,
-		"z_index": 1,
+		"z_index": ValdornConstants.Z_FLAT_BUILDINGS,
 		"buildable_in_menu": true,
 		"atlas_region": Rect2i(0, 32, 32, 32),
 		"description": "Grows seasonal wheat crops",
@@ -112,7 +112,7 @@ const DEFINITIONS: Dictionary = {
 		"housing": 0,
 		"storage": 150,
 		"walkable": false,
-		"z_index": 2,
+		"z_index": ValdornConstants.Z_BUILDINGS,
 		"buildable_in_menu": true,
 		"atlas_region": Rect2i(32, 32, 32, 16),
 		"description": "+150 Storage capacity",
@@ -128,7 +128,7 @@ const DEFINITIONS: Dictionary = {
 		"housing": 0,
 		"storage": 0,
 		"walkable": true,
-		"z_index": 1,
+		"z_index": ValdornConstants.Z_FLAT_BUILDINGS,
 		"buildable_in_menu": true,
 		"atlas_region": Rect2i(80, 32, 16, 16),
 		"description": "Speeds up villager movement",
@@ -159,7 +159,31 @@ static func get_construction_region(footprint: Vector2i) -> Rect2i:
 		return Rect2i(96, 32, 32, 32)
 	elif footprint == Vector2i(2, 1):
 		return Rect2i(32, 48, 32, 16)
+	elif footprint == Vector2i(1, 1):
+		return Rect2i(64, 48, 16, 16)
+	push_warning("BuildingCatalog: no construction sprite for footprint %s, falling back to 1x1" % str(footprint))
 	return Rect2i(64, 48, 16, 16)
+
+
+static func compute_refund(type: ValdornConstants.BuildingType, refund_ratio: float) -> Dictionary:
+	var def: Dictionary = get_definition(type)
+	var cost: Dictionary = def.get("cost", {})
+	var refunds: Dictionary = {}
+	if refund_ratio <= 0.0:
+		return refunds
+	for res_type: Variant in cost.keys():
+		var amount: int = int(floor(float(cost[res_type]) * refund_ratio))
+		if amount > 0:
+			refunds[res_type] = amount
+	return refunds
+
+
+static func compute_instance_refund(instance: BuildingInstance, default_ratio: float = 0.5) -> Dictionary:
+	if instance == null:
+		return {}
+	# Untouched construction sites refund 100% of spent materials.
+	var ratio: float = 1.0 if (not instance.is_constructed and instance.work_done <= 0.0) else default_ratio
+	return compute_refund(instance.type, ratio)
 
 
 static func format_cost(cost: Dictionary) -> String:

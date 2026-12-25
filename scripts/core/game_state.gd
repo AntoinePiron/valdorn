@@ -42,6 +42,19 @@ func add_resource(type: ValdornConstants.ResourceType, amount: int) -> void:
 	resources_changed.emit(resources.duplicate())
 
 
+func add_resources(deltas: Dictionary) -> void:
+	var changed: bool = false
+	for res_type: Variant in deltas.keys():
+		var amount: int = int(deltas[res_type])
+		if amount == 0:
+			continue
+		var current: int = int(resources.get(res_type, 0))
+		resources[res_type] = max(0, current + amount)
+		changed = true
+	if changed:
+		resources_changed.emit(resources.duplicate())
+
+
 func can_afford(cost: Dictionary) -> bool:
 	for res_type: Variant in cost.keys():
 		var required: int = int(cost[res_type])

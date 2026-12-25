@@ -3,6 +3,13 @@ extends RefCounted
 
 ## Data-driven catalog defining every building's footprint, cost, stats, and atlas region.
 
+const FARM_STAGE_REGIONS: Dictionary = {
+	BuildingInstance.CropStage.FALLOW: Rect2i(64, 64, 32, 32),
+	BuildingInstance.CropStage.PLANTED: Rect2i(96, 64, 32, 32),
+	BuildingInstance.CropStage.GROWING: Rect2i(0, 32, 32, 32),
+	BuildingInstance.CropStage.RIPE: Rect2i(128, 64, 32, 32),
+}
+
 const DEFINITIONS: Dictionary = {
 	ValdornConstants.BuildingType.KEEP: {
 		"name": "Keep",
@@ -86,6 +93,7 @@ const DEFINITIONS: Dictionary = {
 	},
 	ValdornConstants.BuildingType.FARM: {
 		"name": "Wheat Farm",
+		"button_label": "Farm",
 		"hotkey": "5",
 		"footprint": Vector2i(2, 2),
 		"cost": {
@@ -119,6 +127,7 @@ const DEFINITIONS: Dictionary = {
 	},
 	ValdornConstants.BuildingType.PATH: {
 		"name": "Stone Path",
+		"button_label": "Path",
 		"hotkey": "7",
 		"footprint": Vector2i(1, 1),
 		"cost": {
@@ -133,6 +142,40 @@ const DEFINITIONS: Dictionary = {
 		"atlas_region": Rect2i(80, 32, 16, 16),
 		"description": "Speeds up villager movement",
 	},
+	ValdornConstants.BuildingType.WOODSHED: {
+		"name": "Woodshed",
+		"hotkey": "8",
+		"footprint": Vector2i(2, 1),
+		"cost": {
+			ValdornConstants.ResourceType.WOOD: 8,
+			ValdornConstants.ResourceType.STONE: 2,
+		},
+		"work_required": 30.0,
+		"housing": 0,
+		"storage": 0,
+		"walkable": false,
+		"z_index": ValdornConstants.Z_BUILDINGS,
+		"buildable_in_menu": true,
+		"atlas_region": Rect2i(32, 64, 32, 16),
+		"description": "Splits wood into firewood (2 Wood -> 4 Firewood)",
+	},
+	ValdornConstants.BuildingType.BAKERY: {
+		"name": "Bakery",
+		"hotkey": "9",
+		"footprint": Vector2i(2, 2),
+		"cost": {
+			ValdornConstants.ResourceType.WOOD: 10,
+			ValdornConstants.ResourceType.STONE: 8,
+		},
+		"work_required": 45.0,
+		"housing": 0,
+		"storage": 0,
+		"walkable": false,
+		"z_index": ValdornConstants.Z_BUILDINGS,
+		"buildable_in_menu": true,
+		"atlas_region": Rect2i(0, 64, 32, 32),
+		"description": "Bakes wheat into hearty bread (2 Wheat -> 4 Bread)",
+	},
 }
 
 const BUILD_MENU_ORDER: Array[ValdornConstants.BuildingType] = [
@@ -143,6 +186,8 @@ const BUILD_MENU_ORDER: Array[ValdornConstants.BuildingType] = [
 	ValdornConstants.BuildingType.FARM,
 	ValdornConstants.BuildingType.STORAGE,
 	ValdornConstants.BuildingType.PATH,
+	ValdornConstants.BuildingType.WOODSHED,
+	ValdornConstants.BuildingType.BAKERY,
 ]
 
 

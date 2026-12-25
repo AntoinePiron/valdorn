@@ -1,17 +1,22 @@
-"""Generate Valdorn's vibrant hue-shifted medieval building atlas (128x64 RGBA).
+"""Generate Valdorn's vibrant hue-shifted medieval building atlas (160x96 RGBA).
 
 Region layout:
-- (0,  0, 32, 32): Keep (2x2)
-- (32, 0, 32, 32): Cottage (2x2)
-- (64, 0, 32, 32): Woodcutter (2x2)
-- (96, 0, 32, 32): Quarry (2x2)
-- (0,  32, 32, 32): Wheat Farm (2x2)
+- (0,   0, 32, 32): Keep (2x2)
+- (32,  0, 32, 32): Cottage (2x2)
+- (64,  0, 32, 32): Woodcutter (2x2)
+- (96,  0, 32, 32): Quarry (2x2)
+- (0,  32, 32, 32): Wheat Farm — Growing (2x2)
 - (32, 32, 32, 16): Storage Barn (2x1)
 - (64, 32, 16, 16): Gatherer Hut (1x1)
 - (80, 32, 16, 16): Stone Path (1x1)
 - (96, 32, 32, 32): Construction Site 2x2
 - (32, 48, 32, 16): Construction Site 2x1
 - (64, 48, 16, 16): Construction Site 1x1
+- (0,  64, 32, 32): Bakery (2x2)
+- (32, 64, 32, 16): Woodshed (2x1)
+- (64, 64, 32, 32): Wheat Farm — Fallow / Tilled Soil (2x2)
+- (96, 64, 32, 32): Wheat Farm — Planted / Sprouts (2x2)
+- (128,64, 32, 32): Wheat Farm — Ripe Golden Wheat (2x2)
 """
 
 from pathlib import Path
@@ -269,22 +274,17 @@ def draw_quarry() -> Image.Image:
     return composite_shadow(add_outline(img), (3, 25, 29, 30))
 
 
-def draw_farm() -> Image.Image:
+def draw_farm_base() -> tuple[Image.Image, ImageDraw.ImageDraw]:
     img, d = new_canvas(32, 32)
     # Tilled soil bed
     d.rectangle((2, 2, 29, 29), fill=SO_M)
     for y in range(4, 28, 4):
         d.line((3, y, 28, y), fill=SO_D, width=2)
         d.line((3, y + 2, 28, y + 2), fill=SO_L)
+    return img, d
 
-    # Golden-green wheat crop rows
-    for y in range(5, 27, 4):
-        for x in range(5, 27, 3):
-            d.line((x, y, x, y - 2), fill=WH_D)
-            d.point((x, y - 2), fill=WH_M)
-            if (x + y) % 2 == 0:
-                d.point((x + 1, y - 2), fill=WH_L)
 
+def finish_farm_fence(img: Image.Image, d: ImageDraw.ImageDraw) -> Image.Image:
     # Wooden split-rail fence border
     for fx in (1, 10, 20, 29):
         d.rectangle((fx, 1, fx + 1, 4), fill=WD_M)
@@ -294,6 +294,129 @@ def draw_farm() -> Image.Image:
     d.line((1, 2, 1, 29), fill=WD_M)
     d.line((30, 2, 30, 29), fill=WD_D)
     return add_outline(img)
+
+
+def draw_farm() -> Image.Image:
+    img, d = draw_farm_base()
+    # Golden-green growing wheat crop rows
+    for y in range(5, 27, 4):
+        for x in range(5, 27, 3):
+            d.line((x, y, x, y - 2), fill=WH_D)
+            d.point((x, y - 2), fill=WH_M)
+            if (x + y) % 2 == 0:
+                d.point((x + 1, y - 2), fill=WH_L)
+    return finish_farm_fence(img, d)
+
+
+def draw_farm_fallow() -> Image.Image:
+    img, d = draw_farm_base()
+    for y in range(5, 27, 4):
+        for x in range(5, 27, 6):
+            d.point((x, y), fill=SO_D)
+            d.point((x + 2, y + 1), fill=DT_D)
+    return finish_farm_fence(img, d)
+
+
+def draw_farm_planted() -> Image.Image:
+    img, d = draw_farm_base()
+    # Tiny fresh spring seedlings poking from soil rows
+    for y in range(5, 27, 4):
+        for x in range(5, 27, 4):
+            d.point((x, y), fill=MS_M)
+            d.point((x, y - 1), fill=MS_L)
+            if (x + y) % 8 == 0:
+                d.point((x + 1, y - 1), fill=WH_D)
+    return finish_farm_fence(img, d)
+
+
+def draw_farm_ripe() -> Image.Image:
+    img, d = draw_farm_base()
+    # Dense sunlit golden wheat stalks ready for harvest
+    for y in range(5, 27, 4):
+        for x in range(4, 28, 2):
+            d.line((x, y, x, y - 3), fill=TH_D if x % 4 == 0 else TH_M)
+            d.point((x, y - 3), fill=TH_L)
+            d.point((x, y - 2), fill=WH_L if (x + y) % 3 == 0 else WH_M)
+    return finish_farm_fence(img, d)
+
+
+def draw_bakery() -> Image.Image:
+    img, d = new_canvas(32, 32)
+    # Tall brick oven chimney on left
+    d.rectangle((6, 3, 10, 14), fill=TR_M)
+    d.rectangle((6, 3, 8, 14), fill=TR_L)
+    d.rectangle((6, 3, 10, 4), fill=ST_H)
+    d.rectangle((7, 2, 9, 2), fill=ST_M)
+
+    # Stone foundation + cream plaster bakery walls
+    d.rectangle((4, 16, 26, 27), fill=PL_M)
+    d.rectangle((4, 16, 15, 27), fill=PL_L)
+    d.rectangle((21, 16, 26, 27), fill=PL_D)
+    d.rectangle((4, 24, 26, 27), fill=ST_M)
+    d.line((4, 24, 26, 24), fill=ST_H)
+    # Timber framing
+    for x in (4, 12, 20, 26):
+        d.line((x, 16, x, 24), fill=WD_M)
+    d.line((4, 16, 26, 16), fill=WD_D)
+
+    # Domed outdoor bread oven attached on right side
+    d.pieslice((19, 17, 29, 27), 180, 360, fill=TR_M)
+    d.rectangle((20, 22, 28, 27), fill=ST_M)
+    d.rectangle((22, 22, 26, 25), fill=DOOR)
+    d.rectangle((23, 23, 25, 25), fill=(248, 146, 48, 255))
+    d.point((24, 23), fill=GD_L)
+
+    # Arched door & glowing bakery window
+    d.rectangle((13, 21, 17, 27), fill=DOOR)
+    d.rectangle((14, 22, 16, 27), fill=WD_M)
+    d.rectangle((6, 18, 10, 21), fill=WD_D)
+    d.rectangle((7, 19, 9, 20), fill=GD_M)
+    d.point((7, 19), fill=GD_L)
+    # Little golden bread loaves displayed on shelf
+    d.line((6, 22, 11, 22), fill=WD_D)
+    d.rectangle((6, 21, 8, 21), fill=TH_L)
+    d.rectangle((9, 21, 10, 21), fill=TH_M)
+
+    # Warm terracotta pitched roof
+    d.polygon([(2, 17), (14, 7), (16, 7), (28, 17)], fill=TR_M)
+    d.polygon([(2, 17), (14, 7), (15, 17)], fill=TR_L)
+    d.polygon([(17, 17), (16, 7), (28, 17)], fill=TR_D)
+    for y in (10, 13, 16):
+        span = (y - 6) + 2
+        d.line((max(3, 14 - span), y, min(27, 16 + span), y), fill=TR_D)
+    d.line((14, 7, 16, 7), fill=WD_D)
+    d.line((2, 17, 28, 17), fill=WD_D)
+    return composite_shadow(add_outline(img), (3, 25, 30, 30))
+
+
+def draw_woodshed() -> Image.Image:
+    img, d = new_canvas(32, 16)
+    # Open-front timber posts
+    for px in (3, 27):
+        d.rectangle((px, 6, px + 1, 13), fill=WD_D)
+        d.line((px, 6, px, 13), fill=WD_L)
+    # Slanted timber back wall & dark interior
+    d.rectangle((4, 6, 26, 13), fill=DOOR)
+    d.rectangle((5, 7, 26, 13), fill=WD_D)
+
+    # Stacked split firewood rows inside the shed
+    for row_y in (9, 11):
+        for lx in range(6, 21, 3):
+            d.rectangle((lx, row_y, lx + 2, row_y + 1), fill=WD_M)
+            d.point((lx, row_y), fill=WD_H)
+            d.point((lx + 2, row_y + 1), fill=WD_D)
+    # Chopping block + ember-orange wedge accent on right
+    d.rectangle((22, 10, 26, 13), fill=WD_M)
+    d.rectangle((22, 9, 26, 10), fill=WD_H)
+    d.point((24, 8), fill=ST_H)
+    d.line((24, 6, 25, 8), fill=WD_L)
+
+    # Pitched cedar-gold lean-to roof
+    d.rectangle((2, 2, 29, 6), fill=TH_D)
+    d.rectangle((2, 2, 29, 4), fill=TH_M)
+    d.line((2, 2, 29, 2), fill=TH_L)
+    d.line((2, 6, 29, 6), fill=WD_D)
+    return composite_shadow(add_outline(img), (2, 12, 30, 15))
 
 
 def draw_storage() -> Image.Image:
@@ -380,7 +503,7 @@ def draw_construction_site(w: int, h: int) -> Image.Image:
 
 
 def main() -> None:
-    atlas = Image.new("RGBA", (128, 64), (0, 0, 0, 0))
+    atlas = Image.new("RGBA", (160, 96), (0, 0, 0, 0))
     entries = [
         (0, 0, draw_keep()),
         (32, 0, draw_cottage()),
@@ -393,6 +516,11 @@ def main() -> None:
         (96, 32, draw_construction_site(32, 32)),
         (32, 48, draw_construction_site(32, 16)),
         (64, 48, draw_construction_site(16, 16)),
+        (0, 64, draw_bakery()),
+        (32, 64, draw_woodshed()),
+        (64, 64, draw_farm_fallow()),
+        (96, 64, draw_farm_planted()),
+        (128, 64, draw_farm_ripe()),
     ]
     for x, y, sprite in entries:
         atlas.paste(sprite, (x, y))

@@ -3,6 +3,13 @@ extends RefCounted
 
 ## Runtime state of a single placed building or construction site.
 
+enum CropStage {
+	FALLOW,
+	PLANTED,
+	GROWING,
+	RIPE,
+}
+
 var id: int
 var type: ValdornConstants.BuildingType
 var origin: Vector2i
@@ -10,6 +17,9 @@ var footprint: Vector2i
 var is_constructed: bool
 var work_done: float
 var work_required: float
+var crop_stage: CropStage = CropStage.FALLOW
+var crop_progress: float = 0.0
+var crop_yield: int = 0
 
 
 func _init(
@@ -55,3 +65,60 @@ func add_work(amount: float) -> bool:
 		is_constructed = true
 		return true
 	return false
+
+
+func plant_crop() -> void:
+	if not is_constructed or type != ValdornConstants.BuildingType.FARM:
+		return
+	crop_stage = CropStage.PLANTED
+	crop_progress = 0.0
+	crop_yield = 0
+
+
+func grow_crop(amount: float, harvest_yield: int = 20) -> bool:
+	if not is_constructed or type != ValdornConstants.BuildingType.FARM or amount <= 0.0:
+		return false
+	if crop_stage != CropStage.PLANTED and crop_stage != CropStage.GROWING:
+		return false
+	var prev_stage: CropStage = crop_stage
+	crop_progress = clampf(crop_progress + amount, 0.0, 1.0)
+	if crop_progress >= 1.0:
+		crop_stage = CropStage.RIPE
+		crop_yield = harvest_yield
+	elif crop_progress >= 0.45:
+		crop_stage = CropStage.GROWING
+	return crop_stage != prev_stage
+
+
+func harvest_crop(amount: int) -> int:
+	if amount <= 0 or crop_stage != CropStage.RIPE or crop_yield <= 0:
+		return 0
+	var taken: int = mini(amount, crop_yield)
+	crop_yield -= taken
+	if crop_yield <= 0:
+		crop_stage = CropStage.FALLOW
+		crop_progress = 0.0
+		crop_yield = 0
+	return taken
+
+
+func apply_frost() -> bool:
+	if type != ValdornConstants.BuildingType.FARM or crop_stage == CropStage.FALLOW:
+		return false
+	crop_stage = CropStage.FALLOW
+	crop_progress = 0.0
+	crop_yield = 0
+	return true
+
+
+func get_crop_status_label() -> String:
+	match crop_stage:
+		CropStage.FALLOW:
+			return "Fallow"
+		CropStage.PLANTED:
+			return "Planted %d%%" % int(round(crop_progress * 100.0))
+		CropStage.GROWING:
+			return "Growing %d%%" % int(round(crop_progress * 100.0))
+		CropStage.RIPE:
+			return "Ripe · %d Wheat" % crop_yield
+	return "Fallow"

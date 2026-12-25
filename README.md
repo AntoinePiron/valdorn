@@ -36,16 +36,16 @@ GODOT_BIN=/path/to/godot ./tools/run_tests.sh
 - All changes are developed on feature branches and opened as Pull Requests against `main` — never pushed directly to `main`.
 - Always run `./tools/run_tests.sh` before opening or merging a PR.
 
-## Controls (M3)
+## Controls (M4)
 
 - **Pan**: `WASD` / `ZQSD` / Arrow keys / Middle- or Right-click drag (exact 1:1) / Trackpad pan
 - **Zoom**: Mouse wheel / Pinch gesture / `+` and `-` (integer levels: `1.0×`–`6.0×`, default `3.0×`)
-- **Speed / Pause**: `Space` toggles pause, or click `||` / `1×` / `2×` / `4×` in the top bar
-- **Jobs**: Use the top-right **Jobs** panel (`-` / `+`) to assign/unassign Builders, Woodcutters, Miners, and Gatherers
-- **Build**: Keys `1`–`7` (or bottom build toolbar) + Left-click to place a construction site (paths build instantly)
+- **Speed / Pause**: `Space` toggles pause, or click `||` / `1×` / `2×` / `4×` in the top bar (advances the day/season clock)
+- **Jobs**: Use the top-right **Jobs** panel (`-` / `+`) to assign/unassign Builders, Woodcutters, Splitters, Miners, Gatherers, Farmers, and Bakers
+- **Build**: Keys `1`–`9` (or bottom build toolbar) + Left-click to place a construction site (paths build instantly; `8` = Woodshed, `9` = Bakery)
 - **Demolish**: Key `X` (or `Demolish` button) + Left-click a building (100% refund on untouched sites, 50% once started/built; Keep cannot be demolished)
 - **Cancel mode**: `Esc` returns to inspect mode
-- **Inspect**: Hover any tile to inspect villagers (name, job, action), buildings (progress), terrain, or resource yield
+- **Inspect**: Hover any tile to inspect villagers (name, job, action, food/warmth), buildings (construction or crop stage), terrain, or resource yield
 - **New map**: `R` key or the `New Map` button in the top bar
 - **Fullscreen**: `F` key
 
@@ -66,5 +66,5 @@ python3 tools/generate_villagers.py
 - [x] **M1** — 2D pixel-art world & camera (`TileMapLayer`, procedural generation, pan/zoom, hover cursor)
 - [x] **M2** — Grid building & resources (Keep, Cottage, Woodcutter, Quarry, Gatherer, Farm, Storage, Paths, ghost preview, demolish refund)
 - [x] **M3** — Autonomous villagers & pathfinding (`AStarGrid2D`, jobs, harvesting, hauling, construction, speed controls)
-- [ ] **M4** — Seasons, survival & production chains (Wood → Firewood, Wheat → Bread, hunger & cold)
+- [x] **M4** — Seasons, survival & production chains (4 seasonal tilesets + leaves/snow, Wood → Firewood, Wheat → Bread, hunger & warmth, shortage alerts)
 - [ ] **M5** — Polish, UI overhaul, audio, save/load & export (Web/macOS)

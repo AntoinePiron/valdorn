@@ -1,13 +1,15 @@
-"""Generate Valdorn's vibrant hue-shifted medieval villager sprite atlas (48x96 RGBA).
+"""Generate Valdorn's vibrant hue-shifted medieval villager sprite atlas (48x128 RGBA).
 
-Layout: 3 columns x 6 rows of 16x16 frames.
+Layout: 3 columns x 8 rows of 16x16 frames.
 Rows (by job):
-  0: IDLE       (cream linen settler)
-  1: BUILDER    (golden-ochre tunic + tiny hammer)
-  2: WOODCUTTER (forest-green tunic + wood axe)
-  3: MINER      (slate-blue tunic + pickaxe)
-  4: GATHERER   (berry-crimson tunic + woven basket/pouch)
-  5: FARMER     (straw hat + wheat-gold tunic, ready for M4)
+  0: IDLE         (cream linen settler)
+  1: BUILDER      (golden-ochre tunic + tiny hammer)
+  2: WOODCUTTER   (forest-green tunic + wood axe)
+  3: MINER        (slate-blue tunic + pickaxe)
+  4: GATHERER     (berry-crimson tunic + woven basket/pouch)
+  5: FARMER       (straw hat + wheat-gold tunic)
+  6: BAKER        (cream apron tunic + white toque + bread peel)
+  7: WOODSPLITTER (burnt-amber tunic + fur winter cap + splitting maul)
 Columns (by animation frame):
   0: Idle stance
   1: Walk A (left foot forward)
@@ -19,7 +21,7 @@ from PIL import Image, ImageDraw
 
 TILE = 16
 COLS = 3
-ROWS = 6
+ROWS = 8
 
 OUTLINE = (34, 28, 42, 255)
 SHADOW = (28, 32, 48, 92)
@@ -44,7 +46,9 @@ JOBS = [
     ("woodcutter", (112, 178, 86, 255),  (68, 132, 62, 255),   (44, 92, 46, 255),    (138, 66, 48, 255),  "axe"),
     ("miner",      (116, 164, 214, 255), (68, 112, 164, 255),  (44, 76, 120, 255),   (112, 122, 142, 255), "pickaxe"),
     ("gatherer",   (232, 92, 92, 255),   (186, 54, 58, 255),   (136, 34, 42, 255),   (104, 158, 74, 255), "pouch"),
-    ("farmer",     (228, 196, 98, 255),  (186, 152, 62, 255),  (142, 110, 40, 255),  "straw",             None),
+    ("farmer",       (228, 196, 98, 255),  (186, 152, 62, 255),  (142, 110, 40, 255),  "straw",  None),
+    ("baker",        (252, 248, 236, 255), (232, 224, 206, 255), (192, 180, 158, 255), "toque",  "peel"),
+    ("woodsplitter", (232, 132, 72, 255),  (186, 88, 42, 255),   (132, 56, 28, 255),   "furcap", "maul"),
 ]
 
 
@@ -117,6 +121,14 @@ def draw_villager(
         d.rectangle((4, 3 + bob, 11, 3 + bob), fill=STRAW_D)
         d.rectangle((5, 2 + bob, 10, 2 + bob), fill=STRAW_L)
         d.rectangle((6, 1 + bob, 9, 1 + bob), fill=STRAW_D)
+    elif hat_color == "toque":
+        d.rectangle((5, 3 + bob, 10, 3 + bob), fill=(214, 208, 196, 255))
+        d.rectangle((4, 2 + bob, 11, 2 + bob), fill=(252, 250, 244, 255))
+        d.rectangle((5, 1 + bob, 10, 1 + bob), fill=(248, 244, 236, 255))
+    elif hat_color == "furcap":
+        d.rectangle((5, 2 + bob, 10, 3 + bob), fill=(116, 62, 42, 255))
+        d.rectangle((6, 1 + bob, 9, 1 + bob), fill=(154, 86, 52, 255))
+        d.line((5, 3 + bob, 10, 3 + bob), fill=(228, 214, 192, 255))
     elif hat_color is not None:
         d.rectangle((5, 2 + bob, 10, 3 + bob), fill=hat_color)
         d.rectangle((6, 1 + bob, 9, 2 + bob), fill=hat_color)
@@ -142,6 +154,14 @@ def draw_villager(
     elif tool == "pouch":
         d.rectangle((11, 9 + bob, 13, 11 + bob), fill=WOOD)
         d.point((12, 9 + bob), fill=BERRY)
+    elif tool == "peel":
+        d.line((12, 6 + bob, 12, 11 + bob), fill=WOOD)
+        d.rectangle((11, 4 + bob, 13, 6 + bob), fill=STRAW_L)
+        d.point((12, 5 + bob), fill=(192, 122, 52, 255))
+    elif tool == "maul":
+        d.line((12, 5 + bob, 12, 11 + bob), fill=WOOD)
+        d.rectangle((11, 4 + bob, 14, 6 + bob), fill=STEEL)
+        d.rectangle((13, 5 + bob, 14, 6 + bob), fill=STEEL_D)
 
     outlined = add_outline(img)
     base = Image.new("RGBA", (TILE, TILE), (0, 0, 0, 0))

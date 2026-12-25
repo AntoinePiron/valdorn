@@ -296,3 +296,45 @@ func test_building_catalog_regions_and_helpers() -> void:
 		BuildingCatalog.get_definition(ValdornConstants.BuildingType.COTTAGE)["cost"]
 	)
 	assert_true(cottage_cost_str.contains("Wood") and cottage_cost_str.contains("Stone"))
+
+	for stage_var: Variant in BuildingCatalog.FARM_STAGE_REGIONS.keys():
+		var stage_rect: Rect2i = BuildingCatalog.FARM_STAGE_REGIONS[stage_var]
+		assert_eq(stage_rect.size, Vector2i(32, 32))
+		assert_true(atlas_rect.encloses(stage_rect), "Farm stage region out of bounds for stage %s" % str(stage_var))
+
+
+func test_farm_crop_lifecycle_and_winter_frost() -> void:
+	var origin: Vector2i = _find_open_cell_for(ValdornConstants.BuildingType.FARM)
+	assert_ne(origin, Vector2i(-1, -1))
+	var farm: BuildingInstance = _manager.place_building(ValdornConstants.BuildingType.FARM, origin, true, true)
+	assert_true(farm != null)
+
+	var sprite: Sprite2D = _manager.get_sprite(farm.id)
+	assert_eq(farm.crop_stage, BuildingInstance.CropStage.FALLOW)
+	assert_eq((sprite.texture as AtlasTexture).region, Rect2(BuildingCatalog.FARM_STAGE_REGIONS[BuildingInstance.CropStage.FALLOW]))
+
+	farm.plant_crop()
+	_manager.refresh_building_sprite(farm.id)
+	assert_eq(farm.crop_stage, BuildingInstance.CropStage.PLANTED)
+	assert_eq((sprite.texture as AtlasTexture).region, Rect2(BuildingCatalog.FARM_STAGE_REGIONS[BuildingInstance.CropStage.PLANTED]))
+
+	for _d: int in range(5):
+		_manager.advance_farm_growth(ValdornConstants.Season.SUMMER)
+	assert_eq(farm.crop_stage, BuildingInstance.CropStage.GROWING)
+	assert_eq((sprite.texture as AtlasTexture).region, Rect2(BuildingCatalog.FARM_STAGE_REGIONS[BuildingInstance.CropStage.GROWING]))
+
+	for _d: int in range(6):
+		_manager.advance_farm_growth(ValdornConstants.Season.SUMMER)
+	assert_eq(farm.crop_stage, BuildingInstance.CropStage.RIPE)
+	assert_eq(farm.crop_yield, 20)
+	assert_eq((sprite.texture as AtlasTexture).region, Rect2(BuildingCatalog.FARM_STAGE_REGIONS[BuildingInstance.CropStage.RIPE]))
+
+	assert_eq(farm.harvest_crop(5), 5)
+	assert_eq(farm.crop_yield, 15)
+	assert_eq(farm.harvest_crop(99), 15)
+	assert_eq(farm.crop_stage, BuildingInstance.CropStage.FALLOW)
+
+	farm.plant_crop()
+	_manager.apply_winter_frost()
+	assert_eq(farm.crop_stage, BuildingInstance.CropStage.FALLOW)
+	assert_eq((sprite.texture as AtlasTexture).region, Rect2(BuildingCatalog.FARM_STAGE_REGIONS[BuildingInstance.CropStage.FALLOW]))

@@ -1,6 +1,6 @@
 extends Node2D
 
-## Main root scene controller for Valdorn (M3).
+## Main root scene controller for Valdorn (M4).
 
 @onready var world_map: WorldMap = $WorldMap
 @onready var building_manager: BuildingManager = $BuildingManager
@@ -8,7 +8,9 @@ extends Node2D
 @onready var tile_cursor: TileCursor = $TileCursor
 @onready var world_camera: WorldCamera = $WorldCamera
 
+@onready var season_effects: SeasonEffects = $HUD/SeasonEffects
 @onready var top_panel: PanelContainer = $HUD/TopBar
+@onready var alerts_box: HBoxContainer = $HUD/AlertsBox
 @onready var jobs_panel: PanelContainer = $HUD/JobsPanel
 @onready var bottom_left_panel: PanelContainer = $HUD/BottomLeftBar
 @onready var bottom_right_panel: PanelContainer = $HUD/BottomRightBar
@@ -18,6 +20,7 @@ extends Node2D
 @onready var jobs_header_label: Label = $HUD/JobsPanel/Margin/VBox/HeaderLabel
 @onready var jobs_rows_box: VBoxContainer = $HUD/JobsPanel/Margin/VBox/RowsBox
 
+@onready var season_label: Label = $HUD/TopBar/Margin/HBox/LeftGroup/SeasonLabel
 @onready var status_label: Label = $HUD/TopBar/Margin/HBox/LeftGroup/StatusLabel
 @onready var new_map_button: Button = $HUD/TopBar/Margin/HBox/LeftGroup/NewMapButton
 @onready var resources_label: Label = $HUD/TopBar/Margin/HBox/ResourcesLabel
@@ -25,6 +28,8 @@ extends Node2D
 @onready var zoom_label: Label = $HUD/BottomLeftBar/Margin/HBox/ZoomLabel
 
 const INSPECTOR_REFRESH_INTERVAL: float = 0.2
+
+var survival_system: SurvivalSystem = SurvivalSystem.new()
 
 var _build_buttons: Dictionary = {}
 var _speed_buttons: Dictionary = {}
@@ -40,10 +45,13 @@ var _btn_style_compact: StyleBoxFlat
 var _btn_style_compact_hover: StyleBoxFlat
 var _btn_style_compact_active: StyleBoxFlat
 var _btn_style_compact_disabled: StyleBoxFlat
+var _alert_style_warn: StyleBoxFlat
+var _alert_style_danger: StyleBoxFlat
 var _population: int = 0
 var _housing_cap: int = 0
 var _storage_cap: int = 0
 var _inspector_refresh_timer: float = 0.0
+var _suppress_day_survival: bool = false
 
 
 func _ready() -> void:
@@ -61,6 +69,7 @@ func _ready() -> void:
 
 	GameState.resources_changed.connect(_on_resources_changed)
 	GameState.day_changed.connect(_on_day_changed)
+	GameState.season_changed.connect(_on_season_changed)
 	GameState.speed_changed.connect(_on_speed_changed)
 	world_map.world_generated.connect(_on_world_generated)
 	world_map.terrain_changed.connect(_on_terrain_changed)
@@ -76,12 +85,14 @@ func _ready() -> void:
 	new_map_button.pressed.connect(_on_new_map_pressed)
 
 	_setup_starting_village()
+	_apply_season_visuals(GameState.season)
 	_refresh_status()
 	_refresh_resources()
 	_refresh_speed_buttons()
 	_refresh_jobs_panel(villager_manager.get_job_counts())
 	_refresh_zoom(world_camera.get_zoom_level())
 	_refresh_build_toolbar_state()
+	_refresh_alerts()
 	_refresh_inspector()
 
 
@@ -133,11 +144,11 @@ func _unhandled_input(event: InputEvent) -> void:
 		if key_ev.ctrl_pressed or key_ev.meta_pressed or key_ev.alt_pressed:
 			return
 
-		# Top-row 1..7 via physical_keycode (works without Shift on AZERTY) + numpad KP_1..KP_7.
+		# Top-row 1..9 via physical_keycode (works without Shift on AZERTY) + numpad KP_1..KP_9.
 		var build_idx: int = -1
-		if key_ev.physical_keycode >= KEY_1 and key_ev.physical_keycode <= KEY_7:
+		if key_ev.physical_keycode >= KEY_1 and key_ev.physical_keycode <= KEY_9:
 			build_idx = key_ev.physical_keycode - KEY_1
-		elif key_ev.keycode >= KEY_KP_1 and key_ev.keycode <= KEY_KP_7:
+		elif key_ev.keycode >= KEY_KP_1 and key_ev.keycode <= KEY_KP_9:
 			build_idx = key_ev.keycode - KEY_KP_1
 
 		if build_idx >= 0:
@@ -289,6 +300,20 @@ func _apply_hud_theme() -> void:
 	_btn_style_compact_disabled.content_margin_top = 2
 	_btn_style_compact_disabled.content_margin_bottom = 2
 
+	_alert_style_warn = StyleBoxFlat.new()
+	_alert_style_warn.bg_color = Color(0.24, 0.17, 0.09, 0.92)
+	_alert_style_warn.border_color = Color(0.92, 0.68, 0.24, 0.96)
+	_alert_style_warn.set_border_width_all(1)
+	_alert_style_warn.set_corner_radius_all(3)
+	_alert_style_warn.content_margin_left = 8
+	_alert_style_warn.content_margin_right = 8
+	_alert_style_warn.content_margin_top = 3
+	_alert_style_warn.content_margin_bottom = 3
+
+	_alert_style_danger = _alert_style_warn.duplicate() as StyleBoxFlat
+	_alert_style_danger.bg_color = Color(0.28, 0.10, 0.10, 0.94)
+	_alert_style_danger.border_color = Color(0.94, 0.36, 0.34, 0.98)
+
 	new_map_button.add_theme_stylebox_override("normal", _btn_style_compact)
 	new_map_button.add_theme_stylebox_override("hover", _btn_style_compact_hover)
 	new_map_button.add_theme_stylebox_override("pressed", _btn_style_compact_active)
@@ -400,9 +425,10 @@ func _populate_build_toolbar() -> void:
 		var def: Dictionary = BuildingCatalog.get_definition(b_type)
 		var fp: Vector2i = def["footprint"]
 		var instant_tag: String = " · Instant" if float(def["work_required"]) <= 0.0 else ""
+		var btn_label: String = str(def.get("button_label", def["name"]))
 		var btn := Button.new()
 		btn.focus_mode = Control.FOCUS_NONE
-		btn.text = "[%s] %s" % [str(def["hotkey"]), str(def["name"])]
+		btn.text = "[%s] %s" % [str(def["hotkey"]), btn_label]
 		btn.tooltip_text = "%s (%d×%d%s)\n%s\nCost: %s" % [
 			str(def["name"]),
 			fp.x,
@@ -477,16 +503,27 @@ func _on_new_map_pressed() -> void:
 
 
 func _regenerate_random_map() -> void:
+	_suppress_day_survival = true
 	GameState.reset_state()
 	var new_seed: int = int(randi() % 99999) + 1
 	world_map.generate_world(new_seed)
 	_setup_starting_village()
+	_apply_season_visuals(GameState.season)
+	_suppress_day_survival = false
 	_refresh_status()
 	_refresh_resources()
 	_refresh_speed_buttons()
 	_refresh_jobs_panel(villager_manager.get_job_counts())
 	_refresh_build_toolbar_state()
+	_refresh_alerts()
 	_refresh_inspector()
+
+
+func _apply_season_visuals(season: ValdornConstants.Season) -> void:
+	world_map.apply_season(season)
+	building_manager.apply_season_tint(season)
+	if season_effects != null:
+		season_effects.set_season(season)
 
 
 func _on_world_generated(_seed_value: int) -> void:
@@ -501,12 +538,14 @@ func _on_village_stats_changed(housing_cap: int, storage_cap: int) -> void:
 	_housing_cap = housing_cap
 	_storage_cap = storage_cap
 	_refresh_status()
+	_refresh_alerts()
 
 
 func _on_population_changed(pop: int, housing_cap: int) -> void:
 	_population = pop
 	_housing_cap = housing_cap
 	_refresh_status()
+	_refresh_alerts()
 
 
 func _on_jobs_changed(counts: Dictionary) -> void:
@@ -522,11 +561,22 @@ func _on_resources_changed(_resources: Dictionary) -> void:
 	_refresh_resources()
 	_refresh_status()
 	_refresh_build_toolbar_state()
+	_refresh_alerts()
 	tile_cursor.refresh_preview()
 
 
 func _on_day_changed(_day: int, _season: int, _year: int) -> void:
+	if not _suppress_day_survival:
+		survival_system.process_day(GameState, building_manager, villager_manager)
 	_refresh_status()
+	_refresh_alerts()
+	_refresh_inspector()
+
+
+func _on_season_changed(season: int, _year: int) -> void:
+	_apply_season_visuals(season as ValdornConstants.Season)
+	_refresh_status()
+	_refresh_alerts()
 
 
 func _on_speed_changed(_time_scale: float, _is_paused: bool) -> void:
@@ -548,9 +598,10 @@ func _on_placement_feedback_changed(_cell: Vector2i, _in_bounds: bool, _valid: b
 
 func _refresh_status() -> void:
 	var season_name: String = ValdornConstants.SEASON_NAMES.get(GameState.season, "?")
-	status_label.text = "Y%d · %s D%d  |  Seed: %d  |  Pop: %d/%d  |  Cap: %d/%d" % [
-		GameState.year,
-		season_name,
+	var season_color: Color = ValdornConstants.SEASON_COLORS.get(GameState.season, Color(0.98, 0.94, 0.84, 1.0))
+	season_label.text = "Y%d · %s" % [GameState.year, season_name]
+	season_label.add_theme_color_override("font_color", season_color)
+	status_label.text = "D%d  |  Seed: %d  |  Pop: %d/%d  |  Cap: %d/%d" % [
 		GameState.day,
 		world_map.map_seed,
 		_population,
@@ -558,6 +609,34 @@ func _refresh_status() -> void:
 		GameState.get_total_resources(),
 		_storage_cap,
 	]
+
+
+func _refresh_alerts() -> void:
+	if alerts_box == null or not is_inside_tree():
+		return
+	for child: Node in alerts_box.get_children():
+		alerts_box.remove_child(child)
+		child.free()
+	if building_manager == null or villager_manager == null:
+		alerts_box.visible = false
+		return
+
+	var alerts: Array[Dictionary] = survival_system.evaluate_alerts(GameState, building_manager, villager_manager)
+	alerts_box.visible = not alerts.is_empty()
+	for alert: Dictionary in alerts:
+		var is_danger: bool = str(alert.get("severity", "warn")) == "danger"
+		var pill := PanelContainer.new()
+		pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		pill.add_theme_stylebox_override("panel", _alert_style_danger if is_danger else _alert_style_warn)
+		var lbl := Label.new()
+		lbl.text = str(alert.get("text", ""))
+		lbl.add_theme_font_size_override("font_size", 11)
+		lbl.add_theme_color_override(
+			"font_color",
+			Color(0.98, 0.72, 0.68, 1.0) if is_danger else Color(0.98, 0.86, 0.56, 1.0)
+		)
+		pill.add_child(lbl)
+		alerts_box.add_child(pill)
 
 
 func _refresh_resources() -> void:
@@ -623,14 +702,24 @@ func _refresh_inspector() -> void:
 		var v: VillagerData = here[0]
 		var job_name: String = str(ValdornConstants.JOB_NAMES.get(v.job, "?"))
 		var extra: String = " (+%d)" % (here.size() - 1) if here.size() > 1 else ""
-		tile_info_label.text = "%s (%s)%s · %s" % [v.villager_name, job_name, extra, v.get_action_label()]
+		tile_info_label.text = "%s (%s)%s · %s · Food %d%% · Warm %d%%" % [
+			v.villager_name,
+			job_name,
+			extra,
+			v.get_action_label(),
+			int(round(v.hunger)),
+			int(round(v.warmth)),
+		]
 		return
 
 	var existing: BuildingInstance = building_manager.get_building_at(cell)
 	if existing != null:
 		var b_name: String = str(BuildingCatalog.get_definition(existing.type)["name"])
 		if existing.is_constructed:
-			tile_info_label.text = "(%d, %d) · %s (Built)" % [cell.x, cell.y, b_name]
+			if existing.type == ValdornConstants.BuildingType.FARM:
+				tile_info_label.text = "(%d, %d) · %s (%s)" % [cell.x, cell.y, b_name, existing.get_crop_status_label()]
+			else:
+				tile_info_label.text = "(%d, %d) · %s (Built)" % [cell.x, cell.y, b_name]
 		else:
 			var pct: int = int(round(existing.get_progress_ratio() * 100.0))
 			tile_info_label.text = "(%d, %d) · %s (Site %d%%)" % [cell.x, cell.y, b_name, pct]

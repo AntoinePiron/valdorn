@@ -41,7 +41,11 @@ func _run_capture() -> void:
 		return
 	root.add_child(main)
 
-	# Allow world map, Keep, camera, and HUD to lay out and render cleanly.
+	# Pause so 01_initial_keep captures clean starting state before villagers wander away.
+	var gs: Node = root.get_node_or_null("GameState")
+	if gs != null:
+		gs.set_time_scale(0.0)
+
 	for _i: int in range(6):
 		await process_frame
 
@@ -49,11 +53,12 @@ func _run_capture() -> void:
 		quit(1)
 		return
 
-	# Populate a small village showcase around the Keep.
+	# Populate a mini-village and step live villager simulation so construction progress bar & walking show clearly.
 	var bm: BuildingManager = main.get("building_manager") as BuildingManager
+	var vm: VillagerManager = main.get("villager_manager") as VillagerManager
 	var cursor: TileCursor = main.get("tile_cursor") as TileCursor
-	if bm == null or cursor == null:
-		printerr("ERROR: Could not resolve BuildingManager or TileCursor on Main")
+	if bm == null or vm == null or cursor == null:
+		printerr("ERROR: Could not resolve BuildingManager, VillagerManager, or TileCursor on Main")
 		quit(1)
 		return
 
@@ -62,13 +67,24 @@ func _run_capture() -> void:
 		var k: Vector2i = keep.origin
 		_try_place(bm, ValdornConstants.BuildingType.COTTAGE, k + Vector2i(-3, 0), true)
 		_try_place(bm, ValdornConstants.BuildingType.FARM, k + Vector2i(3, 0), true)
-		_try_place(bm, ValdornConstants.BuildingType.WOODCUTTER, k + Vector2i(0, 3), false)
+		var site: BuildingInstance = _try_place(bm, ValdornConstants.BuildingType.WOODCUTTER, k + Vector2i(0, 3), false)
 		_try_place(bm, ValdornConstants.BuildingType.PATH, k + Vector2i(0, 2), true)
 		_try_place(bm, ValdornConstants.BuildingType.PATH, k + Vector2i(1, 2), true)
 		_try_place(bm, ValdornConstants.BuildingType.PATH, k + Vector2i(-1, 1), true)
 		_try_place(bm, ValdornConstants.BuildingType.PATH, k + Vector2i(2, 1), true)
 
-		# Activate Storage build mode with a valid green ghost preview.
+		# Step simulation a few seconds so villagers head to work and the builder starts constructing.
+		if gs != null:
+			gs.set_time_scale(1.0)
+		for _s: int in range(18):
+			vm.tick(0.2)
+		if site != null and site.work_done <= 0.0:
+			bm.advance_construction(site.id, 14.0)
+		if gs != null:
+			gs.set_time_scale(0.0)
+
+		# Activate Storage build mode with a valid green ghost preview (freeze mouse polling for screenshot).
+		cursor.set_process(false)
 		cursor.set_build_mode(int(ValdornConstants.BuildingType.STORAGE))
 		var preview_cell: Vector2i = _find_valid_origin(bm, ValdornConstants.BuildingType.STORAGE, k + Vector2i(0, -2))
 		if preview_cell != Vector2i(-1, -1):
@@ -124,7 +140,8 @@ func _find_valid_origin(bm: BuildingManager, b_type: ValdornConstants.BuildingTy
 	return Vector2i(-1, -1)
 
 
-func _try_place(bm: BuildingManager, b_type: ValdornConstants.BuildingType, origin: Vector2i, completed: bool) -> void:
+func _try_place(bm: BuildingManager, b_type: ValdornConstants.BuildingType, origin: Vector2i, completed: bool) -> BuildingInstance:
 	var target: Vector2i = _find_valid_origin(bm, b_type, origin)
 	if target != Vector2i(-1, -1):
-		bm.place_building(b_type, target, true, completed)
+		return bm.place_building(b_type, target, true, completed)
+	return null

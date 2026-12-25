@@ -4,6 +4,7 @@ extends Node2D
 ## Procedural 2D tile-based medieval world map built on dual TileMapLayers.
 
 signal world_generated(seed_value: int)
+signal terrain_changed(cell: Vector2i, new_terrain: ValdornConstants.TerrainType)
 
 const TILESET_TEXTURE: Texture2D = preload("res://assets/tilesets/terrain_tileset.png")
 
@@ -324,6 +325,60 @@ func get_resource_info(cell: Vector2i) -> Dictionary:
 	if not resource_grid.has(cell):
 		return {}
 	return (resource_grid[cell] as Dictionary).duplicate()
+
+
+func harvest_resource(cell: Vector2i, amount: int) -> Dictionary:
+	if amount <= 0 or not resource_grid.has(cell):
+		return {}
+	var info: Dictionary = resource_grid[cell]
+	var remaining: int = int(info.get("amount", 0))
+	if remaining <= 0:
+		return {}
+	var taken: int = mini(amount, remaining)
+	var new_remaining: int = remaining - taken
+	var res_type: ValdornConstants.ResourceType = info["type"]
+	var depleted: bool = new_remaining <= 0
+
+	if depleted:
+		resource_grid.erase(cell)
+		terrain_grid[cell] = ValdornConstants.TerrainType.GRASS
+		if feature_layer != null:
+			feature_layer.erase_cell(cell)
+		terrain_changed.emit(cell, ValdornConstants.TerrainType.GRASS)
+	else:
+		info["amount"] = new_remaining
+		resource_grid[cell] = info
+
+	return {
+		"type": res_type,
+		"amount": taken,
+		"depleted": depleted,
+	}
+
+
+func find_nearest_resource_cell(
+	from_cell: Vector2i,
+	terrain_type: ValdornConstants.TerrainType,
+	max_radius: int = 36
+) -> Vector2i:
+	var best_cell := Vector2i(-1, -1)
+	var best_dist_sq: float = INF
+	var min_x: int = maxi(0, from_cell.x - max_radius)
+	var max_x: int = mini(map_width - 1, from_cell.x + max_radius)
+	var min_y: int = maxi(0, from_cell.y - max_radius)
+	var max_y: int = mini(map_height - 1, from_cell.y + max_radius)
+	for y: int in range(min_y, max_y + 1):
+		for x: int in range(min_x, max_x + 1):
+			var cell := Vector2i(x, y)
+			if not resource_grid.has(cell):
+				continue
+			if terrain_grid.get(cell, ValdornConstants.TerrainType.GRASS) != terrain_type:
+				continue
+			var d_sq: float = Vector2(cell - from_cell).length_squared()
+			if d_sq < best_dist_sq:
+				best_dist_sq = d_sq
+				best_cell = cell
+	return best_cell
 
 
 func is_walkable(cell: Vector2i) -> bool:

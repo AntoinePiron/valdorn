@@ -21,14 +21,13 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7.0.1
 
       - name: Setup Godot 4.8
         uses: appsinacup/setup-godot-action@v1.0.2
         with:
           version: '4.8-stable'
           bin-path: '/home/runner/.cache/godot-bin'
-          enable_cache: 'true'
 
       - name: Run unit tests and smoke boot
         run: ./tools/run_tests.sh

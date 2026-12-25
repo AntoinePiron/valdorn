@@ -1,0 +1,45 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/main.gd" id="1_main"]
+
+[node name="Main" type="Node2D"]
+script = ExtResource("1_main")
+
+[node name="Background" type="ColorRect" parent="."]
+offset_left = -320.0
+offset_top = -180.0
+offset_right = 320.0
+offset_bottom = 180.0
+color = Color(0.24, 0.34, 0.22, 1)
+
+[node name="Camera2D" type="Camera2D" parent="."]
+
+[node name="HUD" type="CanvasLayer" parent="."]
+
+[node name="Panel" type="PanelContainer" parent="HUD"]
+anchors_preset = 10
+anchor_right = 1.0
+offset_bottom = 52.0
+grow_horizontal = 2
+
+[node name="Margin" type="MarginContainer" parent="HUD/Panel"]
+layout_mode = 2
+theme_override_constants/margin_left = 10
+theme_override_constants/margin_top = 6
+theme_override_constants/margin_right = 10
+theme_override_constants/margin_bottom = 6
+
+[node name="VBox" type="VBoxContainer" parent="HUD/Panel/Margin"]
+layout_mode = 2
+
+[node name="TitleLabel" type="Label" parent="HUD/Panel/Margin/VBox"]
+layout_mode = 2
+text = "Valdorn — Bootstrap M0"
+
+[node name="StatusLabel" type="Label" parent="HUD/Panel/Margin/VBox"]
+layout_mode = 2
+text = "An 1 · Printemps · Jour 1"
+
+[node name="ResourcesLabel" type="Label" parent="HUD/Panel/Margin/VBox"]
+layout_mode = 2
+text = "Bois: 40 | Pierre: 20 | Chauffage: 25 | Baies: 40 | Blé: 0 | Pain: 15"

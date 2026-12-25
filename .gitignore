@@ -1,0 +1,14 @@
+# Godot 4 generated files
+.godot/
+*.tmp
+*.translation
+export_presets.cfg
+
+# OS / Editor
+.DS_Store
+Thumbs.db
+
+# Python helper tooling
+__pycache__/
+*.pyc
+.venv/

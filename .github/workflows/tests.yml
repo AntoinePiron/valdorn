@@ -16,7 +16,7 @@ concurrency:
 
 jobs:
   test:
-    name: Run Godot Headless Tests
+    name: Run Godot Headless Tests & Screenshots
     runs-on: ubuntu-latest
 
     steps:
@@ -31,3 +31,19 @@ jobs:
 
       - name: Run unit tests and smoke boot
         run: ./tools/run_tests.sh
+
+      - name: Install virtual framebuffer for screenshot capture
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y xvfb libgl1-mesa-dri
+
+      - name: Capture rendered screenshots
+        run: ./tools/capture_screenshots.sh screenshots
+
+      - name: Upload screenshot artifacts
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: valdorn-screenshots
+          path: screenshots/*.png
+          if-no-files-found: error
+          retention-days: 14

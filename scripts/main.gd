@@ -79,6 +79,8 @@ func _setup_starting_village() -> void:
 func _configure_initial_window() -> void:
 	if DisplayServer.get_name() == "headless":
 		return
+	if OS.get_environment("VALDORN_FIXED_WINDOW") == "1":
+		return
 	var screen_index: int = DisplayServer.window_get_current_screen()
 	var usable: Rect2i = DisplayServer.screen_get_usable_rect(screen_index)
 	if usable.size.x <= 0 or usable.size.y <= 0:

@@ -1,0 +1,49 @@
+name: Unit Tests (Godot 4.8)
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: Run Godot Headless Tests
+    runs-on: ubuntu-latest
+    env:
+      GODOT_VERSION: "4.8-stable"
+      GODOT_ARCHIVE: "Godot_v4.8-stable_linux.x86_64.zip"
+      GODOT_BINARY: "Godot_v4.8-stable_linux.x86_64"
+      GODOT_CACHE_DIR: "/home/runner/.cache/godot"
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Cache Godot binary
+        uses: actions/cache@v4
+        with:
+          path: ${{ env.GODOT_CACHE_DIR }}
+          key: godot-${{ runner.os }}-${{ env.GODOT_VERSION }}
+
+      - name: Install Godot 4.8 (headless)
+        run: |
+          if [ ! -x "${GODOT_CACHE_DIR}/${GODOT_BINARY}" ]; then
+            mkdir -p "${GODOT_CACHE_DIR}"
+            curl -fsSL "https://github.com/godotengine/godot-builds/releases/download/${GODOT_VERSION}/${GODOT_ARCHIVE}" -o "/tmp/${GODOT_ARCHIVE}"
+            unzip -q -o "/tmp/${GODOT_ARCHIVE}" -d "${GODOT_CACHE_DIR}"
+            chmod +x "${GODOT_CACHE_DIR}/${GODOT_BINARY}"
+            rm -f "/tmp/${GODOT_ARCHIVE}"
+          fi
+          "${GODOT_CACHE_DIR}/${GODOT_BINARY}" --version
+
+      - name: Run unit tests and smoke boot
+        run: GODOT_BIN="${GODOT_CACHE_DIR}/${GODOT_BINARY}" ./tools/run_tests.sh

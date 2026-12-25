@@ -14,4 +14,4 @@ __pycache__/
 .venv/
 
 # Temporary CI / local screenshots (curated PR previews live in docs/screenshots/)
-screenshots/
+/screenshots/
